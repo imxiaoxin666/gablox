@@ -1,0 +1,75 @@
+name: iOS Unsigned IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "ios/**"
+      - "demo-game/**"
+      - "runner-flash.html"
+      - "runner-flash.js"
+      - "vendor/**"
+      - ".github/workflows/ios-unsigned.yml"
+
+concurrency:
+  group: ios-unsigned-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Show Xcode version
+        run: xcodebuild -version
+
+      - name: Install XcodeGen
+        run: brew install xcodegen
+
+      - name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+
+      - name: Build unsigned app
+        working-directory: ios
+        run: |
+          set -o pipefail
+          xcodebuild \
+            -project GalBox.xcodeproj \
+            -scheme GalBox \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            CODE_SIGN_ENTITLEMENTS="" \
+            build
+
+      - name: Package unsigned IPA
+        working-directory: ios
+        run: |
+          set -euo pipefail
+          APP="build/Build/Products/Release-iphoneos/GalBox.app"
+          test -d "$APP" || { echo "GalBox.app not found"; exit 1; }
+          rm -rf Payload GalBox-unsigned.ipa
+          mkdir Payload
+          cp -R "$APP" Payload/
+          zip -qry GalBox-unsigned.ipa Payload
+          ls -lh GalBox-unsigned.ipa
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: GalBox-unsigned-ipa
+          path: ios/GalBox-unsigned.ipa
+          if-no-files-found: error
+          retention-days: 14

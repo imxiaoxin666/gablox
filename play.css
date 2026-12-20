@@ -1,0 +1,64 @@
+/* GALBOX · player shell v0.2 */
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body { margin: 0; padding: 0; height: 100%; background: #000; overflow: hidden; overscroll-behavior: none; }
+body { font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "PingFang SC", "Microsoft YaHei", sans-serif; color: #fff; }
+
+#frameWrap { position: fixed; inset: 0; background: #000; }
+#gameFrame { width: 100%; height: 100%; border: 0; display: block; background: #000; }
+
+#tapzone { position: fixed; top: 0; left: 0; right: 0; height: calc(52px + env(safe-area-inset-top)); z-index: 45; }
+
+.bar {
+  position: fixed; z-index: 50; left: 0; right: 0; top: 0;
+  display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: calc(8px + env(safe-area-inset-top)) 10px 0;
+  pointer-events: none; transition: opacity .3s ease;
+}
+.bar.dim { opacity: 0; }
+.bar.dim .pill { pointer-events: none; }
+.pill {
+  pointer-events: auto; display: inline-flex; align-items: center; gap: 4px; flex: none;
+  height: 34px; padding: 0 12px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(14, 17, 32, .62); color: #fff; font-size: 12.5px; font-weight: 600; font-family: inherit;
+  backdrop-filter: blur(18px) saturate(160%); -webkit-backdrop-filter: blur(18px) saturate(160%);
+  white-space: nowrap; cursor: pointer; transition: transform .15s ease, background .15s ease;
+}
+.pill:active { transform: scale(.93); background: rgba(32, 36, 62, .8); }
+.pill.title {
+  cursor: default; flex: 1 1 auto; min-width: 0; max-width: 230px; margin: 0 auto;
+  justify-content: center; gap: 6px; padding: 0 14px; pointer-events: none;
+}
+.pill.title b { font-size: 12.5px; font-weight: 650; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.pill.title span { font-size: 10px; font-weight: 600; color: rgba(255, 255, 255, .62); flex: none; padding: 2px 6px; border-radius: 999px; background: rgba(255, 255, 255, .1); }
+.pill.title span:empty { display: none; }
+
+#loading {
+  position: fixed; inset: 0; z-index: 70; display: flex; flex-direction: column; align-items: center; justify-content: center;
+  padding: 24px; text-align: center; overflow: hidden;
+  background: radial-gradient(700px 500px at 50% 38%, rgba(124, 92, 255, .22), transparent 66%), #060915;
+  transition: opacity .35s ease, visibility .35s ease;
+}
+#loading.hide { opacity: 0; visibility: hidden; pointer-events: none; }
+.load-glow { position: absolute; width: 320px; height: 320px; border-radius: 50%; top: 12%; left: 50%; transform: translateX(-50%);
+  background: radial-gradient(circle, rgba(124, 92, 255, .34), rgba(74, 168, 255, .12) 45%, transparent 68%); filter: blur(10px); pointer-events: none; animation: breathe 3.6s ease-in-out infinite; }
+@keyframes breathe { 0%, 100% { opacity: .7; transform: translateX(-50%) scale(1); } 50% { opacity: 1; transform: translateX(-50%) scale(1.08); } }
+.spinner {
+  position: relative; width: 36px; height: 36px; border-radius: 50%; margin-bottom: 16px;
+  border: 3px solid rgba(255, 255, 255, .14); border-top-color: #8f74ff; border-right-color: #4aa8ff;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+.load-chip { position: relative; padding: 4px 12px; border-radius: 999px; font-size: 11px; font-weight: 650; letter-spacing: .04em;
+  background: rgba(255, 255, 255, .09); border: 1px solid rgba(255, 255, 255, .12); color: rgba(255, 255, 255, .8); margin-bottom: 12px; }
+#loadTitle { position: relative; font-size: 17px; font-weight: 700; }
+#loadSub { position: relative; font-size: 12.5px; color: rgba(228, 233, 255, .6); margin-top: 7px; max-width: 300px; line-height: 1.6; }
+.load-tip { position: relative; margin-top: 14px; max-width: 300px; font-size: 11.5px; line-height: 1.6; color: rgba(228, 233, 255, .46); padding: 9px 13px; border-radius: 14px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(255, 255, 255, .07); }
+.load-tip:empty { display: none; }
+.ghost-btn {
+  position: relative; margin-top: 20px; padding: 10px 22px; border-radius: 999px; border: 1px solid rgba(255, 255, 255, .16);
+  background: rgba(255, 255, 255, .07); color: #fff; font-size: 13px; font-weight: 600; font-family: inherit;
+  display: none;
+}
+#loading.error .spinner { display: none; }
+#loading.error .load-glow { background: radial-gradient(circle, rgba(255, 120, 100, .28), transparent 68%); }
+#loading.error .ghost-btn { display: inline-block; }

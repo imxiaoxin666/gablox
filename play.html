@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>游玩中 · GALBOX</title>
+  <meta name="theme-color" content="#000000">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="GALBOX">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="play.css">
+</head>
+<body>
+  <div id="frameWrap">
+    <iframe id="gameFrame" title="游戏画面" allow="autoplay; fullscreen; gamepad; accelerometer; gyroscope"></iframe>
+  </div>
+
+  <div id="tapzone" aria-hidden="true"></div>
+
+  <div id="bar" class="bar">
+    <button id="btnBack" class="pill" aria-label="返回游戏库">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
+      <span>游戏库</span>
+    </button>
+    <div id="barTitle" class="pill title"><b id="barName">游玩中</b><span id="barEngine"></span></div>
+    <button id="btnReload" class="pill" aria-label="重新载入">
+      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-.6 4"/><path d="M20 5v6h-6"/></svg>
+    </button>
+  </div>
+
+  <div id="loading">
+    <div class="load-glow" aria-hidden="true"></div>
+    <div class="spinner" aria-hidden="true"></div>
+    <div id="loadChip" class="load-chip">正在启动</div>
+    <div id="loadTitle">正在启动…</div>
+    <div id="loadSub">首次进入需要准备一下</div>
+    <div id="loadTip" class="load-tip"></div>
+    <button id="loadBack" class="ghost-btn">返回游戏库</button>
+  </div>
+
+  <style>
+    /* critical fallback in case play.css fails */
+    html,body{margin:0;height:100%;background:#000;overflow:hidden}
+  </style>
+  <script src="lib.js"></script>
+  <script src="play.js"></script>
+</body>
+</html>

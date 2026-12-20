@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="violet">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>GALBOX · 视觉小说口袋盒</title>
+  <meta name="theme-color" content="#070b18">
+  <meta name="color-scheme" content="dark">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="GALBOX">
+  <meta name="description" content="GALBOX —— 在 iPhone / iPad 上整理与运行你合法拥有的视觉小说。">
+  <link rel="manifest" href="manifest.webmanifest?sharecode=7GJGLR2QRY">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="icon" type="image/png" href="icons/icon-192.png">
+  <link rel="stylesheet" href="app.css">
+  <script async src="https://cdn.jsdelivr.net/npm/@tencent-ai/workbuddy-analytics@latest/lib/analytics.global.js"></script>
+</head>
+<body>
+  <div id="app">
+    <main id="view" class="view"></main>
+
+    <nav class="tabbar" aria-label="主导航">
+      <button class="tab active" data-action="tab" data-tab="home" aria-label="首页">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round" stroke-linecap="round"><path d="M3.5 10.4 12 3.6l8.5 6.8V19a1 1 0 0 1-1 1h-4.6v-5.8H9.1V20H4.5a1 1 0 0 1-1-1z"/></svg>
+        <span>首页</span>
+      </button>
+      <button class="tab" data-action="tab" data-tab="library" aria-label="展示柜">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3"/><path d="M4 9.4h16M9.5 9.4V20"/></svg>
+        <span>库</span>
+      </button>
+      <button class="tab" data-action="tab" data-tab="activity" aria-label="活动">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"><path d="M6 19V11M12 19V5M18 19v-6"/></svg>
+        <span>活动</span>
+      </button>
+      <button class="tab" data-action="tab" data-tab="settings" aria-label="设置">
+        <svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linejoin="round"><circle cx="12" cy="12" r="3.1"/><path d="M19.3 14.8a1.7 1.7 0 0 0 .34 1.87l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.7 1.7 0 0 0-1.87-.34 1.7 1.7 0 0 0-1.03 1.56V21a2 2 0 1 1-4 0v-.09a1.7 1.7 0 0 0-1.1-1.56 1.7 1.7 0 0 0-1.88.34l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.7 1.7 0 0 0 .34-1.87 1.7 1.7 0 0 0-1.56-1.03H3a2 2 0 1 1 0-4h.09a1.7 1.7 0 0 0 1.56-1.1 1.7 1.7 0 0 0-.34-1.88l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.7 1.7 0 0 0 1.87.34h.01a1.7 1.7 0 0 0 1.03-1.56V3a2 2 0 1 1 4 0v.09a1.7 1.7 0 0 0 1.03 1.56 1.7 1.7 0 0 0 1.88-.34l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.7 1.7 0 0 0-.34 1.87v.01a1.7 1.7 0 0 0 1.56 1.03H21a2 2 0 1 1 0 4h-.09a1.7 1.7 0 0 0-1.56 1.03z"/></svg>
+        <span>设置</span>
+      </button>
+    </nav>
+  </div>
+
+  <div id="sheetRoot"></div>
+
+  <div id="overlay" class="overlay hidden" role="alertdialog" aria-live="polite">
+    <div class="progress-card2">
+      <div class="spinner" aria-hidden="true"></div>
+      <div id="ovTitle" class="ov-title">正在处理…</div>
+      <div class="bar"><div id="ovBar" class="bar-fill"></div></div>
+      <div id="ovSub" class="ov-sub">请保持页面在前台</div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast" role="status"></div>
+
+  <input type="file" id="fileFolder" webkitdirectory multiple hidden>
+  <input type="file" id="fileZip" accept=".zip,application/zip,application/x-zip-compressed" hidden>
+
+  <script src="lib.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
