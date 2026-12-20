@@ -1,163 +1,162 @@
-# GalBox iOS 原生壳（Milestone 2）
+# GALBOX · 视觉小说口袋盒（v0.2 · 新界面 + 内置 Ruffle 运行 Flash）
 
-SwiftUI + WKWebView 的 iOS 原生壳：把 MILESTONE 1 的「Web 运行时」搬进原生 App，并预留 Ren'Py 原生内核的接入点。
+给 iPhone / iPad 用的 Galgame 启动器与播放器，两条线并行：
 
-> 当前仓库状态：**尚未在 macOS / Xcode 上实际编译验证**（本机为 Windows）。工程、工作流与代码已按 Xcode 16 + iOS 16 目标写好并通过 YAML / plist / JSON / Swift 语法解析检查；首次在 macOS 或 GitHub Actions 上构建时如遇编译报错，按 §6 排查即可。
+- **M1 · PWA（`/` 根目录）**：可添加到主屏幕的 Web App，不需要 Mac、不需要签名、不需要开发者账号就能在 iPhone Safari 上跑起来，现在就能用。
+- **M2 · iOS 原生壳（`ios/`）**：SwiftUI + WKWebView 原生 App 工程，带 Files 导入、本机 HTTP 运行时、StoreKit 2、隐私清单与 GitHub Actions 出未签名 IPA 的工作流；并预留了 Ren'Py 原生内核接入点，方案见 `docs/renpy-native-port.md`。
 
----
-
-## 1. 目录结构
-
-```
-ios/
-├─ project.yml                  # XcodeGen 工程定义（唯一事实来源，不提交 .xcodeproj）
-├─ GalBox/
-│  ├─ Info.plist                # 显示名、方向、文件共享（Inbox）、本地网络 ATS、导出合规
-│  ├─ PrivacyInfo.xcprivacy     # 隐私清单：不追踪、不收集；仅 UserDefaults(CA92.1)
-│  ├─ App/
-│  │  ├─ GalBoxApp.swift        # @main、FeatureFlags.iapEnabled
-│  │  ├─ Theme.swift            # 配色、封面渐变、Color(hex:)
-│  ├─ Models/
-│  │  ├─ Game.swift             # 作品模型、格式化（体积/时长/相对时间）
-│  │  ├─ EngineCatalog.swift    # 51 个引擎目录（对应 lib.js）
-│  ├─ Store/GameStore.swift     # games.json、Games/、Saves/、示例作品、导入安装
-│  ├─ Services/
-│  │  ├─ EngineDetector.swift   # 与 lib.js 同构的引擎识别、入口选择（含 Flash .swf 入口）、标题派生、MIME
-│  │  ├─ GameImporter.swift     # ZIPFoundation 解压（zip slip 防护）、文件夹复制、进度
-│  │  ├─ LocalGameServer.swift  # 127.0.0.1 静态文件服务（Range 206、固定候选端口、/app/ 运行器资源、COOP+COEP）
-│  │  ├─ PurchaseStore.swift    # StoreKit 2：购买 / 恢复 / 权益监听（默认隐藏入口）
-│  ├─ Engines/
-│  │  ├─ EngineRuntime.swift    # RenPyHosting 协议 + NativeEngineRegistry(NSClassFromString)
-│  │  ├─ RenPyRuntime.swift     # Ren'Py 接入点：未链接时的状态与错误；NativeEngineRouter
-│  ├─ Views/
-│  │  ├─ LibraryView.swift      # 首页/游戏库：继续游玩、书架、导入、进度遮罩、拦截弹层
-│  │  ├─ GameCover.swift        # 程序化封面 + 卡片
-│  │  ├─ GameDetailSheet.swift  # 详情弹层：元信息、开始游玩、两步确认移除
-│  │  ├─ PlayerView.swift       # 全屏播放器：WKWebView、悬浮条自动隐藏、时长统计
-│  │  ├─ WebGameView.swift      # WKWebView 封装
-│  │  ├─ SettingsView.swift     # 存储、引擎清单入口、恢复示例、Pro、关于、开源许可
-│  │  ├─ EnginesView.swift      # 引擎支持清单（分组 + 搜索）
-│  │  ├─ ImportOverlay.swift    # 导入进度遮罩 + BlockedEngineSheet
-│  ├─ Resources/Assets.xcassets # AppIcon（1024，由 tools/make_app_icon.py 生成）
-├─ tools/make_app_icon.py       # 程序化生成不透明 1024 图标
-└─ ../.github/workflows/ios-unsigned.yml   # GitHub Actions：产未签名 IPA
-```
-
-存储布局（App 沙盒内）：
-
-| 路径 | 用途 |
-|---|---|
-| `Library/Application Support/GalBox/Games/<gameId>/` | 导入的作品文件（与 `games.json` 分离，删除作品即整目录删除） |
-| `Library/Application Support/GalBox/Saves/<gameId>/` | 每部作品独立存档目录（Ren'Py 内核通过 `--savedir` 使用） |
-| `Library/Application Support/GalBox/games.json` | 作品元数据 |
-| `Documents/Inbox/` | 在「文件」App / Finder 里可见的导入箱（放 ZIP 或作品文件夹，再用「导入」选择） |
+> 定位：只提供运行环境，不包含、不下载、不分发任何游戏内容。请仅导入你合法拥有的作品。
 
 ---
 
-## 2. 为什么这样设计（与 PWA 版的分工）
+## 1. 现在能做什么
 
-- **Service Worker 在 WKWebView 里不可用**：PWA 用 `sw.js` + Cache Storage 做的虚拟文件系统无法直接搬进原生 `galbox://` 自定义协议（SW 需要 http/https 且 origin 可信）。原生壳改为：作品文件直接落盘在 `Games/<id>/`，由 **只监听 127.0.0.1 的本机 HTTP 服务** 提供真实的 `http://` origin —— `localStorage` 存档、`fetch`/XHR、WASM 流式编译都按标准 Web 语义工作。
-- **端口稳定性**：`localStorage` 按 origin（含端口）隔离。服务优先复用上次成功的端口（`UserDefaults["galbox.webPort"]`），否则依次尝试 17873–17880；只有端口被占而换端口时，旧 origin 下的 localStorage 存档才会读不到（游戏内文件存档、Ren'Py 存档不受影响）。
-- **原生导入**：ZIP 解压用 ZIPFoundation 在后台线程流式写盘，不受 WebKit 内存限制；`__MACOSX`、`.DS_Store`、`._*` 过滤与 Web 版一致；`../` 路径穿越条目丢弃。
-- **原生价值（避免 4.2 纯网页壳）**：原生游戏库、Files 导入、本地存储管理、StoreKit 2、引擎路由与原生内核对接口；WKWebView 只负责运行 Web 系作品画面。
-- **PWA 保留**：不依赖 Mac 的 iPhone 用户仍可直接把仓库根目录部署成 HTTPS 静态站点使用（见 `../README.md`）。
+**应用壳（`index.html` / `app.js` / `app.css`，v0.2 参考设计稿改版）**
+- 底部四 Tab：首页 / 库 / 活动 / 设置
+- 首页：沉浸式全屏封面（三张扇形堆叠、横向滑动轮播、指示点）＋ 全部 / 在玩筛选、收藏、搜索；标题、引擎与介绍、状态 / 体积 / 时长芯片、「继续游玩 / 详情」；快捷入口（设置、引擎与运行时、导入文件夹、导入 ZIP）与「最近添加 / 最近游玩」横滑
+- 展示柜（库）：搜索（作品名或引擎）、状态标签（全部 / 收藏 / 未开始 / 在玩 / 已通关 / 搁置）、筛选与排序底部弹层（最近游玩 / 导入时间 / 名称 / 体积 + 只看引擎）、按引擎分组的实体书架（三列 + 书脊光带）、批量选择（全选 / 移除所选）
+- 活动：本周 / 30 天 / 本月 / 今年 / 全部分段；周期有效游玩大字 + 环比、封面拼贴、四统计块（作品数 / 活动天数 / 连续游玩 / 会话数）；SVG 时长趋势折线面积图；近 16 周故事足迹热力图；引擎偏好占比条
+- 设置：主题切换（星夜紫 / 极光青 / 暮色橙，`localStorage` 持久化）、存储与数据、清空记录、外观与背景、导入、关于、开源许可（含 Ruffle 双许可）、隐私等分组行
+- 引擎与运行时：可运行 9 / 51 汇总进度条、状态筛选（全部 / 可运行 / 预览 / 原生内核 / 规划）、搜索、每个引擎的「适配要点」标签与详情弹层（含 Ren'Py 移植方案说明）
+- 作品详情底部弹层：渐变横幅、收藏、元信息网格、状态切换、启动、两步确认移除
 
----
+**导入（ZIP 或文件夹）**
+- 选择文件夹（`webkitdirectory`）或 `.zip`；自研 ZIP 解析（store / deflate，不依赖第三方库，ZIP64/加密/分卷会给出明确报错）
+- 自动过滤 `__MACOSX`、`.DS_Store`、`._*`；UTF-8 / GBK 文件名兼容
+- 作品命名 `titleFrom`：压缩包内只有一个顶层目录时用目录名作标题（如 `星灯夜话/`），否则回退压缩包名
+- 自动识别引擎：`.xp3`、`nscript.dat/.___/.nsa`、`renpy/ + game/*.rpyc/.rpymc + .rpa`、`js/rmp?_core.js`、`rgss3a/2a`、`tyrano/ + data/system/config.tjs`、`.ks`、`webgal*`、`.swf`、Unity WebGL（`Build/*.wasm|data|framework.js`，兼容 `.br/.gz`、`.unityweb`）、Godot Web（`.pck + .wasm`）、`index.html` 兜底
+- 按引擎选入口：Flash 取最像主影片的 `.swf`（`index/main/game/start/...` 加权），其余 Web 系取最浅的 `index.html`
+- 非可运行引擎（KRKR / NScripter / Ren'Py 等）只识别、不写入，弹层说明所属批次并可直接跳到引擎与运行时页
+- 导入进度遮罩、配额不足提示、失败自动回滚已写入的文件
 
-## 3. 在 macOS 上构建
+**虚拟文件系统（`sw.js`）**
+- 作品文件写入 Cache Storage：`<BASE>vg/<gameId>/<encoded/relative/path>`（作品缓存名沿用 `galbox-files-v1`，旧作品不丢）
+- Service Worker 拦截 `/vg/**` 并按需返回：MIME 推断（含 `swf`）、中文/空格路径、`Range` 206 分段、目录默认 `index.html`、404 文本
+- 所有同源响应统一加 `COOP: same-origin` / `COEP: require-corp` / `CORP: same-origin`，实现跨源隔离（`crossOriginIsolated === true`），支撑 Ruffle WASM、Godot/Unity 多线程
+- 应用壳离线缓存升级为 `galbox-shell-v2`（静态资源网络优先 + 缓存兜底），激活时自动清理旧 shell 缓存
 
-前置：Xcode 16+（含命令行工具）、[XcodeGen](https://github.com/yonaskolb/XcodeGen)（`brew install xcodegen`）、首次解析 SPM 依赖需要网络。
+**播放器（`play.html` / `play.js`）**
+- 全屏 iframe 承载游戏；顶部「作品名 / 引擎」胶囊与「游戏库 / 重载」按钮，2.6 秒自动隐藏，点顶部条区域唤回
+- 加载遮罩带呼吸光晕、引擎标签与按引擎定制的提示文案
+- Flash 作品：iframe 指向 `runner-flash.html?swf=<作品内 .swf 地址>`，由内置 Ruffle 0.8（WASM）播放；通过 `postMessage` 上报 `galbox-flash-ready / galbox-flash-error`
+- 游玩时长统计（每 10 秒 + 切后台/离开时落盘）、按天写入 `daily` / `sessionsByDay` 供活动页图表使用、最近游玩时间
+- 示例作品走内置静态路径，导入作品走虚拟文件系统
+
+**内置 Flash 运行时（`runner-flash.html` / `runner-flash.js` / `vendor/ruffle/`）**
+- Ruffle 0.8.0（MIT OR Apache-2.0，许可证与 README 一并放在 `vendor/ruffle/`，未压缩文件约 29 MB）
+- `RufflePlayer.config`：`publicPath`、`autoplay: auto`、`unmuteOverlay: hidden`、`letterbox: on`、`scale: showAll`、`allowScriptAccess: false`、`openUrlMode: confirm` 等
+- 加载失败时显示可读原因与「重新载入」按钮；首次启动联网加载 WASM，之后由 Service Worker 缓存（已验证缓存键含 `ruffle.js` 与两个 `.wasm`）
+
+**内置示例作品《星灯 · 夏夜的小小停电》（`demo-game/`）**
+- 原创短篇视觉小说：4 个场景（黄昏 / 停电 / 星夜 / 纸灯）、2 次选择、2 个结局
+- 打字机文本、选项、自动播放、快进、存档/读档（localStorage）、重来、结局卡
+- 纯 CSS 场景：星空、月亮、云山、萤火虫、小镇灯火、漂浮纸灯、场景切换闪白
+
+## 2. 引擎进度
+
+| 档位 | 引擎 | 说明 |
+|---|---|---|
+| 已可运行（9 个，`RUNNABLE`） | HTML5、TyranoScript、WebGAL、Monogatari、RPG Maker MV、RPG Maker MZ、**Adobe Flash** | Web 系整目录或 ZIP 导入即跑（MV 需为 Web 导出 `www/`）；**Flash 由内置 Ruffle 0.8（WASM）播放 `.swf`**，AS1/AS2 兼容良好、AS3 部分支持；首次启动需联网加载约 15 MB WASM，之后离线可用 |
+| 预览（2 个，`beta`） | Unity（WebGL 导出）、Godot（Web 导出） | 有入口即可尝试，已开启跨源隔离；性能看作品体积 |
+| 下一批 · 原生内核（3 个，`next`） | **Ren'Py**（优先，MIT，官方支持 iOS）、**ONScripter**（NScripter）、**KRKR**（Kirikiroid2） | 需要 Xcode 工程 + 开源引擎源码移植。**Ren'Py 移植方案与宿主接口已就绪**（`docs/renpy-native-port.md`、`ios/GalBox/Engines/`），运行时待 macOS 构建链接 |
+| 规划 / 暂缓（39 个） | RealLive、AVG32、UK2、SiglusEngine、PROTOTYPE、QLIE、EntisGLS、SoftPAL、YU-RIS、Leaf、N2System、CatSystem2、Artemis、ai6win、SystemNNN、PyMO、Pixel Game Maker MV、VNDS、Unity 原生包、AISWIN、MAGES.、WILL / AdvHD、HSP3、Ikura GDL、Majiro、Diesel、ShiinaRio、Musica、CMVS / CVNS、FVP、Godot 原生包、BGI / Ethornell、RScript、RPG Maker VX / VX Ace、AliceSystem3/3.5/4 | 多为社区复刻或逆向内核，兼容成本与法律风险高，先不碰 |
+
+## 3. 本地运行与部署
 
 ```bash
-cd ios
-xcodegen generate                    # 生成 GalBox.xcodeproj
-open GalBox.xcodeproj                # 选择 Team 与真机/模拟器运行
+cd galbox
+python -m http.server 8787
+# 电脑浏览器打开 http://127.0.0.1:8787/
 ```
 
-命令行出未签名包（与 CI 等价）：
+**在 iPhone 上用：**
+1. 把 `galbox/` 整个目录部署到任意 HTTPS 静态托管（GitHub Pages、Cloudflare Pages、Vercel 均可；支持子路径，代码按 `BASE` 相对路径处理）
+2. iPhone Safari 打开 → 底部「分享」→「添加到主屏幕」，之后像 App 一样全屏启动
+3. 导入作品：在「文件」App 里长按游戏文件夹 →「压缩」→ 回 GALBOX 点「导入 ZIP」
+
+> Service Worker 与离线存储要求 HTTPS 或 localhost；`file://` 直接打开只能看界面和示例作品，不能导入。
+> 解压需要 `DecompressionStream('deflate-raw')`，对应 iOS 16.4+ / 新版桌面浏览器。
+
+## 4. 测试（已跑通）
 
 ```bash
-cd ios
-xcodegen generate
-xcodebuild -project GalBox.xcodeproj -scheme GalBox -configuration Release \
-  -sdk iphoneos -destination 'generic/platform=iOS' -derivedDataPath build \
-  CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build
+cd galbox
+node test/test.mjs                 # 64 项单测：引擎识别（含新特征）/ 入口选择 / Flash 入口 / 适配配置 / 标题派生 / 路径编码 / ZIP 解压 / 错误分支
+python test/make_fixtures.py       # 可选：重新生成 test/tmp 下的最小 SWF 与夹具 ZIP
+# 先启动 8787 端口的本地服务器，再跑浏览器端到端（需要本机 Chrome，生成截图到 ../shots/）
+node test/cdp.mjs tour             # 首页轮播 / 展示柜 / 详情弹层 / 活动 / 设置 / 引擎与运行时
+node test/cdp.mjs demo             # 示例作品完整流程：黄昏→停电→选择→星夜→选择→纸灯→结局
+node test/cdp.mjs importflow       # 导入 ZIP → SW 虚拟文件系统运行 → KRKR 拦截 → 引擎清单 → 删除清理
+node test/cdp.mjs flashflow        # 导入 Flash 作品 → Ruffle 0.8 初始化并加载 .swf → 缓存 ruffle.js 与 WASM
+node test/cdp.mjs activity         # 注入 45 天游玩数据 → 首页多作品轮播 / 活动图表 / 搜索排序 / 主题切换 / 引擎筛选
+node test/cdp.mjs ruffle           # 单独探测 runner-flash.html 是否成功初始化 Ruffle
+node test/cdp.mjs live            # 线上 HTTPS 托管版冒烟：分享码门禁 → SW 接管 → 跨源隔离 → 导入星灯夜话 → Ruffle 播放
 ```
 
-模拟器调试：`-sdk iphonesimulator -destination 'platform=iOS Simulator,name=iPhone 16'`（模拟器不需要签名，最适合先验证 UI 与导入流程）。
+关键断言（均已实测通过，控制台无异常）：
+- `importflow`：导入 `tyrano-full.zip`（标题取内层目录「星灯物语」）后，播放器内 `#v` 文本为 `JS_OK:HELLO_VFS`，`isolated: true`、`frameIsolated: true`，删除后作品缓存键清零
+- `flashflow`：导入 `flash.zip`（标题「星灯夜话」）→ 详情页出现「Ruffle 0.8 WASM」标签 → 启动后 `ruffle: true`、错误层隐藏、iframe 跨源隔离为 `true`，日志出现 `Ruffle WASM module has been initialized` 与 SWF 加载记录，shell 缓存包含 `ruffle.js` 与两个 `.wasm`
+- `activity`：本月 `8.4 小时`（3 部 / 6 天 / 6 天 / 33 条，环比 `↘ -59.0%`）、搜索 `flash` 命中「星灯夜话」、按状态筛出「星灯物语」、批量选择「已选 3 部」、主题切到极光青（`data-theme="cyan"`）、原生内核筛选列出 KRKR / NScripter / Ren'Py
 
-> 注意：`project.yml` 通过相对路径引用仓库根目录的资源：`../demo-game`（示例作品）、`../runner-flash.html`、`../runner-flash.js`、`../vendor/`（内置 Ruffle 0.8，约 29 MB），**`ios/` 不能脱离仓库单独拷贝**；工作流也要求把 `galbox/` 目录作为仓库根目录推送（`.github/workflows/` 在 galbox 内），且触发路径已含 `runner-flash.*` 与 `vendor/**`。
+## 5. 目录结构
 
----
+```
+galbox/                              # ← 若用 GitHub Actions 构建原生壳，把本目录作为仓库根推送
+├─ index.html / app.css / app.js     # M1 应用壳：首页 / 库 / 活动 / 设置 / 引擎与运行时 + 底部弹层
+├─ play.html / play.css / play.js    # M1 播放器壳：iframe、悬浮条、时长与活动数据、Flash 路由
+├─ runner-flash.html / runner-flash.js # Flash 运行器：用内置 Ruffle 播放虚拟文件系统里的 .swf
+├─ vendor/ruffle/                    # Ruffle 0.8.0（ruffle.js + 两个 .wasm + 许可证 + README，约 29 MB）
+├─ sw.js                             # M1 Service Worker：虚拟文件系统、跨源隔离响应头、离线壳 v2
+├─ lib.js                            # 引擎目录 / 适配配置、识别、入口选择、ZIP 解压、MIME（浏览器与 Node 共用）
+├─ manifest.webmanifest / icons/     # PWA 清单与图标（180/192/512，脚本生成）
+├─ demo-game/                        # 内置原创示例《星灯》（原生壳也引用它）
+├─ test/                             # 单测 + CDP 端到端场景 + 夹具（make_fixtures.py）
+├─ docs/renpy-native-port.md         # M2 · Ren'Py 原生内核移植方案（含源码依据、里程碑、风险）
+├─ ios/                              # M2 · XcodeGen 工程 + SwiftUI 原生壳 + 自带 README
+└─ .github/workflows/ios-unsigned.yml# M2 · CI：macOS runner 生成未签名 IPA
+```
 
-## 4. 没有 Mac：用 GitHub Actions 产未签名 IPA
+## 6. 离「上架 App Store」还差什么
 
-1. 把 `galbox/` 整个目录作为一个 GitHub 仓库的根目录推送（`.github/workflows/ios-unsigned.yml` 必须在仓库根）。
-2. 仓库页 → Actions → **iOS Unsigned IPA** → Run workflow（推送到 `main` 且改动命中 `ios/**`、`demo-game/**` 时也会自动触发）。
-3. 工作流在 `macos-15` 上：安装 XcodeGen → `xcodegen generate` → `xcodebuild`（关闭签名）→ 把 `GalBox.app` 打进 `Payload/` 压缩成 `GalBox-unsigned.ipa` → 上传 artifact **GalBox-unsigned-ipa**（保留 14 天）。
-4. 下载 artifact 得到 `GalBox-unsigned.ipa`。
+当前版本**不能直接上架**：它是网页应用。上架需要补齐下面几件事，已在设计上预留了衔接点：
 
----
+1. **硬门槛**：Apple Developer Program（$99 / 年）+ 一台 Mac（或 GitHub Actions 的 macOS runner / 云 Mac）。
+   - 过渡方案：GitHub Actions 用 `xcodebuild` 产出未签名 IPA → Windows 上用 Sideloadly + 自己的免费 Apple ID 签名安装自测（7 天重签）。
+2. **原生壳**：✅ 代码已交付（`ios/`，见 §8）：SwiftUI 原生库/详情/设置 + `WKWebView` 播放器 + 只监听 127.0.0.1 的本机 HTTP 服务（替代 Service Worker）+ Files 导入与后台解压 + StoreKit 2 内购（代码就绪、入口默认隐藏）。**尚待首次在 macOS / CI 上编译与真机验证**；本地通知、iCloud 同步未做。
+3. **引擎包**：Web 系引擎继续随包或按需下载（注意 4.7 / App Store 对下载内容的规则）；原生内核（Ren'Py / ONScripter / KRKR）做成 xcframework 或独立 target，按批次上。
+4. **审核合规**（对标 NekoBox / Galplay / PC喵 的写法）：
+   - 类别选「工具」而非「游戏」，不带游戏商店/下载目录；
+   - 只带自研示例或开源示例，描述明确「不提供、不分发游戏内容，仅运行用户合法拥有的作品」；
+   - 隐私标签「不收集数据」、无账号、无追踪；年龄分级如实填写；准备 4.7.1 的过滤/举报说明。
+5. **中国区**：App 备案（备案名 = 图标显示名 = 中国区店名，三处一致）+ App Store Connect「App 合规」页的安全评估等声明；不碰需要版号的游戏内容分发。
 
-## 5. 在 Windows 上把未签名 IPA 装到 iPhone
+## 7. 已知限制
 
-1. 准备：数据线、iPhone（iOS 16+）、自己的 Apple ID（免费账号即可，不需要开发者账号）。
-2. 安装 [Sideloadly](https://sideloadly.io/)（Windows 版），并安装 **非 Microsoft Store 版** 的 iTunes 与 iCloud（Sideloadly 依赖其驱动；微软商店版会报错）。
-3. iPhone 上打开「设置 → 隐私与安全性 → 开发者模式」（iOS 16+ 首次侧载后需要重启确认）。
-4. Sideloadly：把 `GalBox-unsigned.ipa` 拖入 → 填自己的 Apple ID → Start，按提示输入密码/双重认证验证码，等待安装完成。
-5. 首次打开若提示「不受信任的开发者」：设置 → 通用 → VPN 与设备管理 → 信任你的 Apple ID 证书。
-6. **免费账号签名有效期 7 天**：到期后 App 无法打开，重新用 Sideloadly 安装即可（作品与存档在 App 沙盒内，重装同一个 Bundle ID 时通常保留；长期使用建议加入 Apple Developer Program 或用 LiveContainer 之类的容器方案保数据）。
+- M1 只运行 Web 系引擎与 Flash（Ruffle）；KRKR / NScripter / Ren'Py 及以下均为「识别但不导入」
+- Flash 兼容性取决于 Ruffle：AS1/AS2 与常见视觉小说玩法（AVM1、帧脚本、简单按钮）良好，AS3 / AVM2 与部分加密或依赖特定 Flash Player 私有行为的作品可能画面缺失、脚本报错；`.swf` 需随包提供，不加载外部二进制插件
+- 首次播放 Flash 作品需要联网下载 Ruffle WASM（约 15 MB，已随仓库内置；Service Worker 缓存后离线可用）；Ruffle 通过 `publicPath` 从同源 `vendor/ruffle/` 加载，部署时必须连同该目录一起上传
+- ZIP 不支持分卷、加密、ZIP64（>4GB）；iOS 网页存储有配额，数 GB 作品可能写入失败
+- 尚无：游戏封面自定义、多存档管理、游戏内翻译、iCloud 同步、手柄映射
+- PWA 在 iOS 后台被挂起时导入/解压不会继续，需保持前台
+- 原生壳（`ios/`）代码尚未在 Xcode 中编译验证；原生壳里 Web 作品的本地存储（localStorage）按 `127.0.0.1:<端口>` origin 隔离，候选端口（17873–17880）全被占用时会换端口，旧 origin 的 localStorage 存档会读不到（游戏内文件存档、Ren'Py `--savedir` 存档不受影响）
 
-导入作品：把 ZIP 通过「文件」App 拷到「我的 iPhone › GalBox › Inbox」，或在电脑用 iTunes/Finder 文件共享拖进 GalBox 的 Documents/Inbox；打开 GalBox → 「导入」→ 选择该 ZIP（或直接选择文件夹）。
+## 8. Milestone 2：iOS 原生壳（`ios/`）与 Ren'Py 方案
 
----
+**原生壳（代码已写完，本机为 Windows，尚未在 Xcode 里实际编译验证）**
 
-## 6. 首次构建排查清单
+- 架构：SwiftUI 原生界面（游戏库 / 详情 / 设置 / 引擎清单 51 项）+ WKWebView 只负责运行 Web 系作品；作品文件存 `Library/Application Support/GalBox/Games/<id>/`，每部作品独立存档目录 `Saves/<id>/`；`Documents/Inbox/` 在「文件」App 里可见，方便从电脑拖入 ZIP。
+- 为什么不用内嵌 PWA：Service Worker 在 WKWebView 的自定义协议下不可用；原生壳改为只监听 `127.0.0.1` 的本机 HTTP 服务（固定候选端口 17873–17880，Range 206 支持），给 Web 作品一个真实的 `http://` origin，`localStorage` 存档 / `fetch` / WASM 均按标准语义工作。
+- Flash 适配（v0.2 与 Web 版同步）：`EngineCatalog.webRunnableKeys` 加入 `flash`（共 9 个可运行）；`player` 对 Flash 作品改用 `makeFlashURL` 生成 `/<token>/app/runner-flash.html?swf=…`；本机服务新增 `/app/` 路由从 App 包读取 `runner-flash.html/.js` 与 `vendor/ruffle/`，所有响应统一带 `COOP: same-origin` / `COEP: require-corp` / `CORP: same-origin`。
+- 导入：ZIPFoundation 后台解压（zip slip 防护、过滤 `__MACOSX`/`.DS_Store`/`._*`）或文件夹复制；引擎识别（含 `nscript.___`、`data/system/config.tjs`、`webgal*`、`Build/*.br|.gz`、`.unityweb`、`.rpymc`）、Flash 入口选择与标题派生 `titleFrom`（单顶层目录优先）均与 `lib.js` 同构；未接入引擎统一拦截并说明，不占存储。
+- 构建资源：`ios/project.yml` 把仓库根的 `runner-flash.html`、`runner-flash.js` 与 `vendor/`（含 `ruffle/`）作为文件夹引用打进 App；版本号 0.2.0（build 2）；CI 触发路径已包含这三个路径。
+- 播放器：悬浮胶囊「游戏库 / 重载」2.6 秒自动隐藏、点顶部唤回；游玩时长每 10 秒与切后台/退出时落盘。
+- StoreKit 2：购买 / 恢复 / 权益监听代码就绪，`FeatureFlags.iapEnabled = false`（上架前在 App Store Connect 建商品 `app.galbox.ios.pro` 后打开）。
+- 构建：`ios/README.md`（macOS 本地 `xcodegen generate` + `xcodebuild`；无 Mac 用 `.github/workflows/ios-unsigned.yml` 出未签名 IPA → Windows 用 Sideloadly 自签安装）。
+- 本轮对 Swift 改动做了静态校验：识别规则正则 19 条与 `lib.js` 逐条一致，`findFlashEntry`（300 组随机路径）与 `titleFrom`（9 组用例）与 JS 镜像结果零差异，改动文件括号配平通过；仍**未在 Xcode 中实际编译**。
 
-| 现象 | 处理 |
-|---|---|
-| `xcodegen: command not found` | `brew install xcodegen`；CI 里已包含这步 |
-| `demo-game` 找不到 / 资源缺失 | 确认 `../demo-game` 存在（相对 `ios/`），且 `project.yml` 的 `sources[1]` 未改路径 |
-| SPM 解析 ZIPFoundation 失败 | 检查网络；`project.yml` 固定 `exactVersion: 0.9.19`，可临时放宽为 `from: 0.9.19` |
-| `xcodebuild` 报签名错误 | 确认带上了 `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS=""` |
-| App 图标告警 | `AppIcon-1024.png` 必须是不透明 RGB、无 alpha（生成脚本已保证） |
-| 运行后播放器提示「本地运行环境启动失败」 | 查看 Xcode 控制台；通常是模拟器/真机上 17873–17880 被占，或 `NWListener` 绑定失败，重启 App 再试 |
-| 导入时提示「需要原生内核」 | 预期行为：Ren'Py / KRKR / NScripter 尚未接入（Flash 已由内置 Ruffle 支持），见 `../docs/renpy-native-port.md` |
-| Flash 作品黑屏并提示 Ruffle 加载失败 | 确认 App 包内存在 `runner-flash.html`、`runner-flash.js` 与 `vendor/ruffle/ruffle.js`、两个 `.wasm`（`project.yml` 的 resources 已包含）；`LocalGameServer` 的 `/app/` 路由只放行这三类资源 |
-| 真机上 `WKWebView` 白屏 | 真机 Safari 开发者工具检查 `http://127.0.0.1:<port>/...` 是否可访问；`Info.plist` 已带 `NSAppTransportSecurity → NSAllowsLocalNetworking = true`（只放行本地网络，不全局关闭 ATS）；若仍被 ATS 拦截，临时把请求 URL 改用 `http://localhost:<port>` 验证 |
+**Ren'Py 原生内核移植方案（`docs/renpy-native-port.md`）**
 
-**未在真机/编译层面验证的内容（诚实清单）**：全部 Swift 代码的编译与运行、`project.yml` 在 XcodeGen 的最终产物、`NWListener` 绑定 127.0.0.1 指定端口的实际行为、`FileManager` 拷贝 bundle 内 `demo-game`（文件夹引用是否保留目录结构）、`fileImporter` 在真机上的权限行为。以上依赖 R0/首次 CI 构建确认。
-
----
-
-## 7. 已实现 / 未实现
-
-**已实现（代码就绪，待 macOS 构建验证）**
-
-- 游戏库首页、继续游玩、2 列书架、详情弹层、两步确认删除、删除时级联清理作品与存档目录
-- ZIP / 文件夹导入：后台解压与复制、进度遮罩、zip slip 防护、垃圾文件过滤、引擎识别与入口选择（含 Flash `.swf` 入口）、`titleFrom` 命名、未接入引擎拦截说明
-- 51 个引擎的支持清单（分组、搜索、徽标、适配要点标签）
-- 播放器：本机 HTTP 服务（COOP/COEP/CORP 跨源隔离 + `/app/` 运行器资源路由）、WKWebView、悬浮胶囊 2.6 秒自动隐藏/点顶部唤回、重载、游玩时长累计与最近游玩排序
-- **Flash（.swf）播放**：`PlayerView` 路由到 `runner-flash.html?swf=…`，由打包的 Ruffle 0.8（WASM）运行；9 个可运行引擎与 Web 版对齐
-- 内置示例《星灯》打包进 App 并在首次启动复制到作品库；设置里可恢复
-- StoreKit 2 购买/恢复/监听（`FeatureFlags.iapEnabled = false`，上架前创建商品后开启）
-- 隐私清单、1024 图标、Info.plist（文件共享、导出合规、设备方向）
-
-**未实现 / 下一步**
-
-- **首次编译与真机回归**（R0 之前先让 CI 把工程编过）
-- **Ren'Py 原生内核**：方案见 `../docs/renpy-native-port.md`；接入点已留（`RenPyHosting` / `NativeEngineRegistry` / `PlayerView.prepare()` / `GameStore.saveDirectory(for:)`）
-- KRKR、NScripter 原生内核；iCloud 同步；本地通知；手柄映射
-- 商店上架材料：App 图标/截图/描述/审核备注、App 备案（中国区）、内购商品配置
-
----
-
-## 8. 上架前检查清单
-
-- [ ] 把 `PRODUCT_BUNDLE_IDENTIFIER` 从占位 `app.galbox.ios` 改成自己的反向域名（同时同步 `project.yml` 与 App Store Connect）
-- [ ] Apple Developer Program 账号 + 签名证书/描述文件；CI 增加签名构建（或 Xcode Archive）
-- [ ] App Store Connect 创建非消耗型内购 `app.galbox.ios.pro`，把 `FeatureFlags.iapEnabled` 改为 `true`
-- [ ] 类别选「工具」；年龄分级按问卷如实填写；隐私标签「不收集数据」
-- [ ] 审核备注：只运行用户本地导入文件；Web 运行时仅监听 127.0.0.1；不含游戏内容/下载源；Ren'Py 不匹配时解释为开源解释器
-- [ ] 开源许可页补入 Ren'Py 完整 `LICENSE.txt` 与官方 LGPL 声明（R4）
-- [ ] 中国区：App 备案（备案名 = 图标显示名 = 中国区店名）+「App 合规」页安全评估声明
+- 结论：以官方 `renios` 生成的单游戏 Xcode 工程为运行时基底，只加入口 trampoline，把 `sys.argv` 设为 `["renpy", <作品目录>, "--savedir", <存档目录>]` 即可运行任意导入的 Ren'Py 作品——`basedir` 与 `--savedir` 均为 Ren'Py 源码原生支持，且 `--savedir` 会覆盖 iOS 默认写 Documents 的存档路径（所有作品混用 persistent 的坑）。
+- 路线：R0 可行性验证（macOS，2–3 天）→ R1 运行时参数化 → R2 宿主集成 → R3 版本探测 + 7.8 第二运行时 → R4 上架准备；合计约 2–3 周。
+- 已留接口：`RenPyHosting` 协议 + `NativeEngineRegistry`（按类名 `GalBoxRenPyHost` 动态查找）；`PlayerView.prepare()` 的 Ren'Py 分支；`GameStore.saveDirectory(for:)`；未链接时显示 `RenPyRuntime.notLinkedReason`。
+- 主要风险：审核 4.7/2.5.2（解释执行用户导入脚本，已有 Spark / NekoBox 等先例）、LGPL 合规（随包许可全文 + 官方声明措辞 + 源码获取方式）、多运行时符号冲突（v1 单运行时 8.5.x）。

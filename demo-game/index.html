@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <title>星灯 · 夏夜的小小停电</title>
+  <link rel="icon" type="image/png" href="../icons/icon-192.png">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage" class="scene scene-dusk">
+  <div class="sky"></div>
+  <div class="stars" id="stars"></div>
+  <div class="moon"></div>
+  <div class="hills far"></div>
+  <div class="hills near"></div>
+  <div class="town" id="town"></div>
+  <div class="haze"></div>
+
+  <div class="lantern" id="lantern">
+    <div class="l-glow"></div>
+    <div class="l-string"></div>
+    <div class="l-body"><span>★</span></div>
+    <div class="l-tail"></div>
+  </div>
+
+  <div class="fireflies" id="flies"></div>
+  <div class="vignette"></div>
+
+  <div class="topline">
+    <div class="chapter" id="chapter">第一幕 · 停电</div>
+    <div class="controls" id="controls">
+      <button data-act="auto">自动</button>
+      <button data-act="skip">快进</button>
+      <button data-act="save">存档</button>
+      <button data-act="load">读档</button>
+      <button data-act="restart">重来</button>
+    </div>
+  </div>
+
+  <div class="dialog" id="dialog" role="button" aria-label="继续阅读">
+    <div class="name-tag" id="nameTag"></div>
+    <div class="text" id="text"></div>
+    <div class="next-arrow" id="nextArrow">▼</div>
+  </div>
+
+  <div class="choices" id="choices"></div>
+
+  <div class="ending hidden" id="ending">
+    <div class="ending-inner">
+      <div class="ending-kicker">FIN</div>
+      <h1 id="endTitle"></h1>
+      <p id="endSub"></p>
+      <button id="endRestart">再读一遍 ↺</button>
+    </div>
+  </div>
+
+  <div class="toast" id="toast"></div>
+  <div class="flash" id="flash"></div>
+</div>
+<script src="game.js"></script>
+</body>
+</html>
