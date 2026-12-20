@@ -17,7 +17,7 @@ final class LocalGameServer: @unchecked Sendable {
 
         var errorDescription: String? {
             switch self {
-            case .portUnavailable: return "本地端口都被占用了"
+            case .portUnavailable: return "本地页面服务启动失败（端口被占用或被系统限制）"
             }
         }
     }
@@ -28,10 +28,16 @@ final class LocalGameServer: @unchecked Sendable {
     private let lock = NSLock()
     private let defaults = UserDefaults.standard
 
+    private struct BindAttempt {
+        let port: UInt16
+        let loopbackOnly: Bool
+    }
+
     private var listener: NWListener?
+    private var waitingTimeout: DispatchWorkItem?
     private var starting = false
     private var continuations: [CheckedContinuation<UInt16, Error>] = []
-    private var candidates: [UInt16] = []
+    private var attempts: [BindAttempt] = []
     private var attemptIndex = 0
     private var roots: [String: URL] = [:]
     private var port: UInt16 = 0
@@ -51,17 +57,21 @@ final class LocalGameServer: @unchecked Sendable {
                 if self.starting { return }
                 self.starting = true
 
-                var list: [UInt16] = []
+                var ports: [UInt16] = []
                 if let saved = self.defaults.object(forKey: "galbox.webPort") as? Int,
                    let savedPort = UInt16(exactly: saved), savedPort >= 1024 {
-                    list.append(savedPort)
+                    ports.append(savedPort)
                 }
-                for candidate in Self.candidatePorts where !list.contains(candidate) {
-                    list.append(candidate)
+                for candidate in Self.candidatePorts where !ports.contains(candidate) {
+                    ports.append(candidate)
                 }
-                self.candidates = list
+                // 第一轮只绑定回环地址；若设备上全部失败，第二轮退回绑定本机全部网卡
+                // （访问 URL 仍只用 127.0.0.1，且每个会话带随机 token，局域网设备没有 token 拿不到内容）。
+                var plan: [BindAttempt] = ports.map { BindAttempt(port: $0, loopbackOnly: true) }
+                plan += ports.map { BindAttempt(port: $0, loopbackOnly: false) }
+                self.attempts = plan
                 self.attemptIndex = 0
-                self.tryNextPortLocked()
+                self.tryNextAttemptLocked()
             }
         }
     }
@@ -107,19 +117,28 @@ final class LocalGameServer: @unchecked Sendable {
 
     // MARK: - Listener
 
-    private func tryNextPortLocked() {
-        guard attemptIndex < candidates.count,
-              let candidatePort = NWEndpoint.Port(rawValue: candidates[attemptIndex]) else {
+    private func tryNextAttemptLocked() {
+        guard attemptIndex < attempts.count else {
             finishStart(.failure(ServerError.portUnavailable))
+            return
+        }
+        let attempt = attempts[attemptIndex]
+        guard let candidatePort = NWEndpoint.Port(rawValue: attempt.port) else {
+            attemptIndex += 1
+            tryNextAttemptLocked()
             return
         }
 
         let params = NWParameters.tcp
         params.allowLocalEndpointReuse = true
-        params.requiredLocalEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host("127.0.0.1"), port: candidatePort)
+        // 回环绑定只通过 requiredLocalEndpoint 指定「地址 + 端口」，on: 传 .any，避免同一端口被指定两次。
+        if attempt.loopbackOnly {
+            params.requiredLocalEndpoint = NWEndpoint.hostPort(host: NWEndpoint.Host("127.0.0.1"), port: candidatePort)
+        }
+        let portArg: NWEndpoint.Port = attempt.loopbackOnly ? .any : candidatePort
 
         do {
-            let newListener = try NWListener(using: params, on: candidatePort)
+            let newListener = try NWListener(using: params, on: portArg)
             self.listener = newListener
             newListener.newConnectionHandler = { [weak self] connection in
                 self?.accept(connection)
@@ -127,45 +146,66 @@ final class LocalGameServer: @unchecked Sendable {
             newListener.stateUpdateHandler = { [weak self, weak newListener] state in
                 guard let self else { return }
                 self.queue.async {
-                    switch state {
-                    case .ready:
-                        guard self.listener === newListener else { return }
-                        let newToken = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
-                        self.lock.lock()
-                        self.port = candidatePort.rawValue
-                        self.token = newToken
-                        self.lock.unlock()
-                        self.defaults.set(Int(candidatePort.rawValue), forKey: "galbox.webPort")
-                        self.finishStart(.success(candidatePort.rawValue))
-                    case .failed:
-                        self.retryNextLocked(newListener)
-                    case .waiting:
-                        self.retryNextLocked(newListener)
-                    default:
-                        break
-                    }
+                    guard let newListener else { return }
+                    self.handleListenerState(state, current: newListener, attempt: attempt)
                 }
             }
             newListener.start(queue: queue)
+            // 监听器启动初期可能先报 .waiting（系统路径尚未就绪），此时**不要**立刻换端口；
+            // 给它 4 秒宽限，超时仍未 ready / 直接 failed 才换下一个候选。
+            let timeout = DispatchWorkItem { [weak self, weak newListener] in
+                guard let self, let newListener, self.listener === newListener else { return }
+                self.retryNextLocked(newListener)
+            }
+            waitingTimeout?.cancel()
+            waitingTimeout = timeout
+            queue.asyncAfter(deadline: .now() + 4, execute: timeout)
         } catch {
             listener = nil
             attemptIndex += 1
-            tryNextPortLocked()
+            tryNextAttemptLocked()
         }
     }
 
-    /// 当前端口绑定失败：取消这一个 listener，换下一个候选端口。
+    private func handleListenerState(_ state: NWListener.State, current: NWListener, attempt: BindAttempt) {
+        guard listener === current else { return }
+        switch state {
+        case .ready:
+            waitingTimeout?.cancel()
+            waitingTimeout = nil
+            let newToken = UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+            // 以监听器实际绑定的端口为准（正常情况下等于候选端口）
+            let boundPort = current.port?.rawValue ?? attempt.port
+            lock.lock()
+            port = boundPort
+            token = newToken
+            lock.unlock()
+            defaults.set(Int(boundPort), forKey: "galbox.webPort")
+            finishStart(.success(boundPort))
+        case .failed:
+            retryNextLocked(current)
+        default:
+            // .waiting / .cancelled 等：等待 ready 或 4 秒超时处理
+            break
+        }
+    }
+
+    /// 当前端口绑定失败：取消这一个 listener，换下一个候选端口/绑定方式。
     private func retryNextLocked(_ failedListener: NWListener?) {
         guard listener === failedListener else { return }
+        waitingTimeout?.cancel()
+        waitingTimeout = nil
         failedListener?.cancel()
         listener = nil
         attemptIndex += 1
-        tryNextPortLocked()
+        tryNextAttemptLocked()
     }
 
     private func finishStart(_ result: Result<UInt16, Error>) {
         starting = false
         if case .failure = result {
+            waitingTimeout?.cancel()
+            waitingTimeout = nil
             listener?.cancel()
             listener = nil
             lock.lock()
