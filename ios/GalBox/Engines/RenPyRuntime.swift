@@ -37,6 +37,6 @@ enum NativeEngineRouter {
     /// 为需要原生内核的作品创建控制器；Web 系作品返回 nil（由 Web 播放器处理）。
     static func makeNativeViewController(for game: Game, gameDirectory: URL, saveDirectory: URL) throws -> UIViewController? {
         guard game.needsRenPyRuntime else { return nil }
-        return try RenPyRuntime.makeViewController(game: game, gameDirectory: gameDirectory, saveDirectory: saveDirectory)
+        return try RenPyRuntime.makeViewController(for: game, gameDirectory: gameDirectory, saveDirectory: saveDirectory)
     }
 }
