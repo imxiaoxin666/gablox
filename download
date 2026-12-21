@@ -1,6 +1,0 @@
-* text=auto eol=lf
-*.wasm binary
-*.png binary
-*.jpg binary
-*.zip binary
-*.ico binary

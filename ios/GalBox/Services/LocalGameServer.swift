@@ -104,9 +104,32 @@ final class LocalGameServer: @unchecked Sendable {
         return URL(string: "http://127.0.0.1:\(currentPort)/\(currentToken)/app/runner-flash.html?swf=\(encodedSWF)")
     }
 
+    /// WASM 运行器引擎（NScripter / RealLive / VNDS）：入口页换成内置 runner-wasm.html。
+    /// 作品文件仍走 `/<token>/g/<gameId>/`，文件清单走 `/<token>/api/<gameId>/files`（JSON）。
+    func makeWasmURL(gameID: String, root: URL, runtime: String, title: String) -> URL? {
+        lock.lock()
+        let currentPort = port
+        let currentToken = token
+        lock.unlock()
+        guard currentPort != 0, !currentToken.isEmpty else { return nil }
+        let base = "http://127.0.0.1:\(currentPort)/\(currentToken)"
+        var comps = URLComponents(string: "\(base)/app/runner-wasm.html")
+        comps?.queryItems = [
+            URLQueryItem(name: "engine", value: runtime),
+            URLQueryItem(name: "id", value: gameID),
+            URLQueryItem(name: "native", value: "1"),
+            URLQueryItem(name: "base", value: "\(base)/g/\(gameID)/"),
+            URLQueryItem(name: "files", value: "\(base)/api/\(gameID)/files"),
+            URLQueryItem(name: "title", value: title),
+        ]
+        return comps?.url
+    }
+
     /// 允许经 `app/` 路由读取的打包资源（其余 bundle 文件不对外暴露）。
     private static func isAppAsset(_ relative: String) -> Bool {
-        relative == "runner-flash.html" || relative == "runner-flash.js" || relative.hasPrefix("vendor/ruffle/")
+        relative == "runner-flash.html" || relative == "runner-flash.js"
+            || relative == "runner-wasm.html" || relative == "runner-wasm.js"
+            || relative.hasPrefix("vendor/ruffle/") || relative.hasPrefix("vendor/engines/")
     }
 
     /// 跨源隔离响应头：与 Web 版 Service Worker 保持一致，Ruffle（WASM）与多线程导出包需要。
@@ -297,6 +320,14 @@ final class LocalGameServer: @unchecked Sendable {
             }
             root = gameRoot
             if relative.isEmpty { relative = "index.html" }
+        case "api":
+            // 作品文件清单（JSON）：/<token>/api/<gameID>/files，供内置 WASM 运行器枚举作品目录
+            if components.count == 4, components[3] == "files", let gameRoot = rootDirectory(for: components[2]) {
+                sendFileList(connection, root: gameRoot)
+                return
+            }
+            sendText(connection, status: "404 Not Found", text: "Not Found")
+            return
         case "app":
             guard relative.isEmpty || Self.isAppAsset(relative), let resources = Bundle.main.resourceURL else {
                 sendText(connection, status: "404 Not Found", text: "Not Found")
@@ -382,6 +413,33 @@ final class LocalGameServer: @unchecked Sendable {
         }
         guard start < total, start <= end else { return .unsatisfiable }
         return .ok(start, end)
+    }
+
+    /// 列出作品目录下所有普通文件（相对路径 + 字节数），以 JSON 返回给 WASM 运行器。
+    private func sendFileList(_ connection: NWConnection, root: URL) {
+        let rootPath = root.standardizedFileURL.path
+        let keys: [URLResourceKey] = [.isRegularFileKey, .fileSizeKey]
+        var items: [[String: Any]] = []
+        if let en = FileManager.default.enumerator(at: root, includingPropertiesForKeys: keys) {
+            for case let url as URL in en {
+                guard let vals = try? url.resourceValues(forKeys: Set(keys)), vals.isRegularFile == true else { continue }
+                let full = url.standardizedFileURL.path
+                guard full.hasPrefix(rootPath + "/") else { continue }
+                let rel = String(full.dropFirst(rootPath.count + 1))
+                items.append(["path": rel, "size": vals.fileSize ?? 0])
+            }
+        }
+        items.sort { ($0["path"] as? String ?? "") < ($1["path"] as? String ?? "") }
+        let body = (try? JSONSerialization.data(withJSONObject: ["files": items])) ?? Data("{\"files\":[]}".utf8)
+        var header = "HTTP/1.1 200 OK\r\n"
+        header += "Content-Type: application/json; charset=utf-8\r\n"
+        header += "Content-Length: \(body.count)\r\n"
+        header += "Cache-Control: no-store\r\n"
+        header += Self.isolationHeaders
+        header += "Connection: close\r\n\r\n"
+        var output = Data(header.utf8)
+        output.append(body)
+        send(connection, output)
     }
 
     private func rootDirectory(for gameID: String) -> URL? {

@@ -9,6 +9,8 @@ on:
       - "demo-game/**"
       - "runner-flash.html"
       - "runner-flash.js"
+      - "runner-wasm.html"
+      - "runner-wasm.js"
       - "vendor/**"
       - ".github/workflows/ios-unsigned.yml"
 

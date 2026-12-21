@@ -27,6 +27,11 @@ targets:
         buildPhase: resources
       - path: ../runner-flash.js
         buildPhase: resources
+      # WASM 运行器页面（NScripter / RealLive / VNDS），内核在 vendor/engines/ 下
+      - path: ../runner-wasm.html
+        buildPhase: resources
+      - path: ../runner-wasm.js
+        buildPhase: resources
       - path: ../vendor
         type: folder
         buildPhase: resources
@@ -39,8 +44,8 @@ targets:
         PRODUCT_NAME: GalBox
         INFOPLIST_FILE: GalBox/Info.plist
         GENERATE_INFOPLIST_FILE: NO
-        MARKETING_VERSION: "0.2.0"
-        CURRENT_PROJECT_VERSION: "2"
+        MARKETING_VERSION: "0.6.0"
+        CURRENT_PROJECT_VERSION: "6"
         SWIFT_VERSION: "5.0"
         IPHONEOS_DEPLOYMENT_TARGET: "16.0"
         TARGETED_DEVICE_FAMILY: "1,2"

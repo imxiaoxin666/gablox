@@ -82,6 +82,7 @@
   var auto = false;
   var skip = false;
   var endingShown = false;
+  var visited = [];
 
   /* ---------------- decorations ---------------- */
   (function buildDecor() {
@@ -156,6 +157,69 @@
     clearTimeout(endingTimer);
   }
 
+  /* ---------------- GalBox 控制协议（悬浮菜单 → 作品） ---------------- */
+  function notifyState() {
+    try {
+      if (window.parent && window.parent !== window) {
+        window.parent.postMessage({ type: 'galbox-state', auto: auto, skip: skip }, location.origin);
+      }
+    } catch (e) { /* ignore */ }
+  }
+  function openHistory() {
+    var list = $('#hbList');
+    if (!list) return;
+    list.innerHTML = '';
+    var items = visited.map(function (id) { return NODES[id]; }).filter(Boolean);
+    if (curId && NODES[curId]) items.push(NODES[curId]);
+    items.forEach(function (it) {
+      var d = document.createElement('div');
+      d.className = 'hb-item';
+      var b = document.createElement('b');
+      b.textContent = it.name || '旁白';
+      var sp = document.createElement('span');
+      sp.textContent = it.text;
+      d.appendChild(b); d.appendChild(sp);
+      list.appendChild(d);
+    });
+    $('#historyBox').classList.remove('hidden');
+    list.scrollTop = list.scrollHeight;
+  }
+  function closeHistory() {
+    var box = $('#historyBox');
+    if (box) box.classList.add('hidden');
+  }
+  function toggleAuto() {
+    auto = !auto;
+    if (auto) skip = false;
+    updateCtrls();
+    toast(auto ? '自动播放：开' : '自动播放：关');
+    if (auto && !typing && !endingShown && curId && !(NODES[curId].choices && NODES[curId].choices.length) && !choicesEl.classList.contains('show')) {
+      queueAdvance(500);
+    }
+    notifyState();
+  }
+  function toggleSkip() {
+    skip = !skip;
+    if (skip) auto = false;
+    updateCtrls();
+    toast(skip ? '快进：开（再点一次关闭）' : '快进：关');
+    if (skip && !endingShown) advance();
+    notifyState();
+  }
+  function rewind() {
+    if (endingShown) { endingEl.classList.add('hidden'); endingShown = false; }
+    if (!visited.length) { toast('已经是最前面了'); return; }
+    clearTimers();
+    auto = false;
+    skip = false;
+    updateCtrls();
+    hideChoices();
+    var prev = visited.pop();
+    go(prev, false, true);
+    toast('已回到上一句');
+    notifyState();
+  }
+
   /* ---------------- dialogue flow ---------------- */
   function queueAdvance(ms) {
     clearTimeout(autoTimer);
@@ -216,9 +280,10 @@
     }, 27);
   }
 
-  function go(id, keepBg) {
+  function go(id, keepBg, noPush) {
     var n = NODES[id];
     if (!n) return;
+    if (curId && curId !== id && !noPush) visited.push(curId);
     curId = id;
     hideChoices();
     if (n.bg && !keepBg) setBg(n.bg);
@@ -260,6 +325,7 @@
     auto = false;
     skip = false;
     updateCtrls();
+    notifyState();
     displayEnding(end);
   }
   function displayEnding(end) {
@@ -273,12 +339,15 @@
     endingShown = false;
     auto = false;
     skip = false;
+    visited = [];
+    closeHistory();
     updateCtrls();
     endingEl.classList.add('hidden');
     hideChoices();
     setBg('dusk', true);
     curBg = null;
     go(START);
+    notifyState();
   }
 
   /* ---------------- save / load ---------------- */
@@ -307,7 +376,7 @@
 
   /* ---------------- events ---------------- */
   stage.addEventListener('click', function (e) {
-    if (e.target.closest && e.target.closest('#controls, #choices, #ending')) return;
+    if (e.target.closest && e.target.closest('#controls, #choices, #ending, #historyBox')) return;
     advance();
   });
 
@@ -317,19 +386,9 @@
     e.stopPropagation();
     var act = b.dataset.act;
     if (act === 'auto') {
-      auto = !auto;
-      if (auto) skip = false;
-      updateCtrls();
-      toast(auto ? '自动播放：开' : '自动播放：关');
-      if (auto && !typing && !endingShown && curId && !(NODES[curId].choices && NODES[curId].choices.length) && !choicesEl.classList.contains('show')) {
-        queueAdvance(500);
-      }
+      toggleAuto();
     } else if (act === 'skip') {
-      skip = !skip;
-      if (skip) auto = false;
-      updateCtrls();
-      toast(skip ? '快进：开（再点一次关闭）' : '快进：关');
-      if (skip && !endingShown) advance();
+      toggleSkip();
     } else if (act === 'save') {
       doSave();
     } else if (act === 'load') {
@@ -352,6 +411,35 @@
     }
   });
 
+  /* ---------------- GalBox 控制协议 ---------------- */
+  var hbClose = $('#hbClose');
+  if (hbClose) hbClose.addEventListener('click', function (e) { e.stopPropagation(); closeHistory(); });
+
+  window.addEventListener('message', function (ev) {
+    if (ev.origin !== location.origin || !ev.data) return;
+    if (ev.data.type === 'galbox-settings') { return; }
+    if (ev.data.type !== 'galbox-control') return;
+    var act = ev.data.action;
+    var token = ev.data.token;
+    function ack(ok, message) {
+      try {
+        if (window.parent && window.parent !== window) {
+          window.parent.postMessage({ type: 'galbox-control-ack', action: act, token: token, ok: ok, message: message || '' }, location.origin);
+        }
+      } catch (e) { /* ignore */ }
+    }
+    if (act === 'save') { doSave(); ack(true, '已存档'); }
+    else if (act === 'load') { doLoad(); ack(true, '已读档'); notifyState(); }
+    else if (act === 'rewind') { rewind(); ack(true, ''); }
+    else if (act === 'skip') { toggleSkip(); ack(true, ''); }
+    else if (act === 'auto') { toggleAuto(); ack(true, ''); }
+    else if (act === 'history') { openHistory(); ack(true, ''); }
+    else if (act === 'mouse') { ack(false, '内置示例是触屏阅读，不需要鼠标模式'); }
+    else if (act === 'gmenu') { restart(); ack(true, '已回到开头'); }
+    else { ack(false, '未知操作'); }
+  });
+
   /* ---------------- boot ---------------- */
   go(START);
+  notifyState();
 })();

@@ -38,9 +38,9 @@ export default async function (api) {
   await api.click('.tab[data-tab="library"]'); await api.sleep(400);
   await api.click('.act-icon.accent'); await api.sleep(350);
   await api.click('.import-opt[data-action="pick-zip"]');
-  await api.setFiles('#fileZip', [path.join(tmp, 'krkr.zip')]);
+  await api.setFiles('#fileZip', [path.join(tmp, 'rgss3a.zip')]);
   await api.sleep(1600);
-  await api.shot('16-blocked-krkr');
+  await api.shot('16-blocked-rgss');
   console.log('blocked:', await api.eval(`JSON.stringify({title: document.querySelector('.sheet .sheet-title')?.textContent, warn: document.querySelector('.sheet .notice.warn')?.textContent.slice(0, 80)})`));
 
   await api.click('.sheet [data-action="open-engines"]');

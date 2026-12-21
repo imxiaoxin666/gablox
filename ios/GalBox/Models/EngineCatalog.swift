@@ -1,6 +1,6 @@
 import Foundation
 
-/// 与 `lib.js` 的引擎目录保持一一对应（51 个，四档状态）。
+/// 与 `lib.js` 的引擎目录保持一一对应（52 个，四档状态）。
 enum EngineStatus: String, Codable, CaseIterable {
     case ready   // 本版可运行
     case beta    // Web 导出可试
@@ -55,22 +55,27 @@ struct EngineProfile: Hashable {
 enum EngineCatalog {
     /// 当前壳内可直接用 WKWebView + 本地 HTTP 服务运行的作品引擎（Flash 经内置 Ruffle 运行器）。
     static let webRunnableKeys: Set<String> = [
-        "html5", "tyrano", "webgal", "monogatari", "rpgmv", "rpgmz", "unityweb", "godotweb", "flash"
+        "html5", "tyrano", "webgal", "monogatari", "rpgmv", "rpgmz", "unityweb", "godotweb", "flash", "renpyweb",
+        "nscript", "reallive", "vnds", "krkr", "siglus"
     ]
 
     static let profiles: [String: EngineProfile] = [
         "html5": EngineProfile(runtime: .web, isolated: false, heavy: false, tags: ["WebGL / Canvas", "内置 Web 运行时"]),
         "tyrano": EngineProfile(runtime: .web, isolated: false, heavy: false, tags: ["HTML5 系", ".ks 剧本", "entry: index.html"]),
         "webgal": EngineProfile(runtime: .web, isolated: false, heavy: false, tags: ["HTML5 系", "webgal/ 运行时"]),
-        "monogatari": EngineProfile(runtime: .web, isolated: false, heavy: false, tags: ["HTML5 系", "entry: index.html"]),
+        "monogatari": EngineProfile(runtime: .web, isolated: false, heavy: false, tags: ["HTML5 系", "monogatari.js", "entry: index.html"]),
         "rpgmv": EngineProfile(runtime: .web, isolated: false, heavy: false, tags: ["需 Web 导出", "IndexedDB 存档"]),
         "rpgmz": EngineProfile(runtime: .web, isolated: false, heavy: false, tags: ["需 Web 导出", "IndexedDB 存档"]),
         "unityweb": EngineProfile(runtime: .web, isolated: true, heavy: true, tags: ["WebGL", "WASM", "跨源隔离", "需 WebGL 导出"]),
         "godotweb": EngineProfile(runtime: .web, isolated: true, heavy: true, tags: ["WASM", "跨源隔离", ".pck 直读"]),
         "flash": EngineProfile(runtime: .ruffle, isolated: false, heavy: false, tags: ["Ruffle 0.8 WASM", "AS1 / AS2", "AS3 部分支持"]),
-        "krkr": EngineProfile(runtime: .native, isolated: false, heavy: false, tags: ["原生内核", "Kirikiroid2 路线", "下一批"]),
-        "nscript": EngineProfile(runtime: .native, isolated: false, heavy: false, tags: ["原生内核", "ONScripter 路线", "下一批"]),
+        "krkr": EngineProfile(runtime: .web, isolated: true, heavy: true, tags: ["Kirikiroid2 WASM", ".xp3 按需读取", "多线程·跨源隔离", "内核约 30 MB", "iOS 16.4+"]),
+        "nscript": EngineProfile(runtime: .web, isolated: false, heavy: true, tags: ["OnscripterYuri WASM", "nscript.dat / 0.txt / .nsa", "GBK·Shift-JIS 自动识别", "按需读取文件"]),
         "renpy": EngineProfile(runtime: .native, isolated: false, heavy: false, tags: ["原生内核", "renios 路线", "方案就绪"]),
+        "renpyweb": EngineProfile(runtime: .web, isolated: false, heavy: true, tags: ["官方 Web 导出", "WASM", "存档在浏览器"]),
+        "reallive": EngineProfile(runtime: .web, isolated: false, heavy: true, tags: ["rlvm WASM 内核", "Gameexe.ini + Seen.txt", "按需读取文件", "IDBFS 存档"]),
+        "vnds": EngineProfile(runtime: .web, isolated: false, heavy: false, tags: ["VNDS-LOVE · LÖVE WASM", "info.txt + script.zip", "触屏方向键选择"]),
+        "siglus": EngineProfile(runtime: .web, isolated: false, heavy: true, tags: ["siglus_rs WASM", "Scene*.pck + Gameexe", "内核约 16 MB"]),
     ]
 
     private static let emptyProfile = EngineProfile(runtime: .none, isolated: false, heavy: false, tags: [])
@@ -89,13 +94,14 @@ enum EngineCatalog {
         EngineInfo(key: "unityweb", name: "Unity（WebGL）", status: .beta, note: "仅 WebGL 导出包（Build/*.wasm|data，兼容 .br/.gz/.unityweb）；性能取决于作品体积"),
         EngineInfo(key: "godotweb", name: "Godot（Web）", status: .beta, note: "仅 Web 导出包（.pck + .wasm）；已开启跨源隔离，兼容多线程导出"),
         EngineInfo(key: "flash", name: "Adobe Flash", status: .ready, note: "内置 Ruffle 0.8（WASM）运行 .swf；AS1/AS2 兼容良好，AS3 部分支持"),
-        EngineInfo(key: "krkr", name: "KRKR", status: .next, note: "KiriKiri / .xp3，基于开源 Kirikiroid2 移植原生内核"),
-        EngineInfo(key: "nscript", name: "NScripter（ONScripter）", status: .next, note: "nscript.dat / nscript.___ / .nsa，基于开源 ONScripter 内核"),
+        EngineInfo(key: "krkr", name: "KRKR", status: .ready, note: "内置 Kirikiroid2（WebAssembly）运行 .xp3 作品（data.xp3 等）：按需读取归档、多线程（跨源隔离），含对商业作品常用插件 DLL 的重实现；内核约 30 MB，iOS 16.4+"),
+        EngineInfo(key: "nscript", name: "NScripter（ONScripter）", status: .ready, note: "内置 OnscripterYuri（WASM）运行 nscript.dat / 0.txt / .nsa 游戏，GBK 与 Shift-JIS 脚本自动识别"),
         EngineInfo(key: "renpy", name: "Ren'Py", status: .next, note: "MIT 开源，官方提供 iOS 构建支持，优先度最高；移植方案与宿主接口已就绪，运行时待链接"),
-        EngineInfo(key: "reallive", name: "RealLive", status: .plan, note: nil),
+        EngineInfo(key: "renpyweb", name: "Ren'Py（Web 导出）", status: .beta, note: "官方 Web（WASM）导出包：含 index.html 与 renpy.wasm / renpy.data / game.zip，按静态站点直接运行；未做 Web 导出的原生 Ren'Py 工程仍走原生内核"),
+        EngineInfo(key: "reallive", name: "RealLive", status: .beta, note: "内置 rlvm（WASM）运行 Gameexe.ini + Seen.txt 的 RealLive 作品（Kanon / Air / Clannad / Little Busters 等，兼容性受 rlvm 限制）"),
         EngineInfo(key: "avg32", name: "AVG32", status: .plan, note: nil),
         EngineInfo(key: "uk2", name: "UK2", status: .plan, note: nil),
-        EngineInfo(key: "siglus", name: "SiglusEngine", status: .plan, note: nil),
+        EngineInfo(key: "siglus", name: "SiglusEngine", status: .beta, note: "内置 siglus_rs（Rust→WASM）运行 Scene*.pck + Gameexe 的 SiglusEngine 作品（Little Busters! / Rewrite+ / Summer Pockets 等）；兼容性仍在完善，内核约 16 MB"),
         EngineInfo(key: "prototype", name: "PROTOTYPE", status: .plan, note: nil),
         EngineInfo(key: "qlie", name: "QLIE", status: .plan, note: nil),
         EngineInfo(key: "entis", name: "EntisGLS", status: .plan, note: nil),
@@ -109,7 +115,7 @@ enum EngineCatalog {
         EngineInfo(key: "snnn", name: "SystemNNN", status: .plan, note: nil),
         EngineInfo(key: "pymo", name: "PyMO", status: .plan, note: nil),
         EngineInfo(key: "pixel", name: "Pixel Game Maker MV", status: .plan, note: nil),
-        EngineInfo(key: "vnds", name: "VNDS", status: .plan, note: nil),
+        EngineInfo(key: "vnds", name: "VNDS", status: .beta, note: "内置 VNDS-LOVE（LÖVE WASM）运行 info.txt + script.zip 的 VNDS 移植作品；进入后点作品封面开始，用方向键 + 确定选择"),
         EngineInfo(key: "unity", name: "Unity（原生包）", status: .plan, note: "原生 il2cpp 包无法通用兼容，仅 WebGL 导出可运行"),
         EngineInfo(key: "aiswin", name: "AISWIN", status: .plan, note: nil),
         EngineInfo(key: "mages", name: "MAGES.", status: .plan, note: nil),

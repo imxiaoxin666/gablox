@@ -1,4 +1,4 @@
-/* GALBOX · app shell logic (v0.2 · 首页 / 展示柜 / 活动 / 设置 / 引擎与运行时) */
+/* GALBOX · app shell logic (v0.3 · 首页 / 展示柜 / 活动 / 设置 / 引擎与运行时) */
 (function () {
   'use strict';
 
@@ -9,7 +9,7 @@
   var STORE = 'games';
   var DEMO_ID = 'demo-sample';
   var DEMO_ENTRY = 'demo-game/index.html';
-  var APP_VERSION = '0.2.0';
+  var APP_VERSION = '0.6.0';
 
   var state = {
     tab: 'home', page: null, games: [], sw: false, busy: false,
@@ -639,6 +639,7 @@
   function runtimeLabel(prof) {
     if (prof.runtime === 'web') return 'Web 运行时';
     if (prof.runtime === 'ruffle') return 'Ruffle 0.8 WASM';
+    if (prof.runtime === 'wasm') return '内置 WASM 引擎';
     if (prof.runtime === 'native') return '原生内核 · 待接入';
     return '暂未适配';
   }
@@ -689,7 +690,7 @@
       '<div class="eng-sum-row"><div><div class="eyebrow">本版可运行</div><div class="act-big">' + runnable + '<span>/ ' + total + '</span></div></div>' +
       '<div class="eng-bars"><i class="ready" style="width:' + (counts.ready / total * 100) + '%"></i><i class="beta" style="width:' + (counts.beta / total * 100) + '%"></i><i class="next" style="width:' + (counts.next / total * 100) + '%"></i><i class="plan" style="width:' + (counts.plan / total * 100) + '%"></i></div></div>' +
       '<div class="eng-legend"><span><i class="dot ready"></i>可运行 ' + counts.ready + '</span><span><i class="dot beta"></i>预览 ' + counts.beta + '</span><span><i class="dot next"></i>原生内核 ' + counts.next + '</span><span><i class="dot plan"></i>规划 ' + counts.plan + '</span></div>' +
-      '<p class="eng-sum-note">Web 运行时覆盖 HTML5 系与 RPG Maker；Flash 由内置 Ruffle (WASM) 运行；Ren\'Py 方案与宿主接口已就绪，KRKR / NScripter 属下一批原生内核。</p>' +
+      '<p class="eng-sum-note">Web 运行时覆盖 HTML5 系、RPG Maker 与 Monogatari；Flash 由内置 Ruffle (WASM) 运行，Ren\'Py 官方 Web 导出包也已可直接运行；未做 Web 导出的 Ren\'Py 原生工程仍走原生内核，与 KRKR / NScripter 同属下一批。</p>' +
       '</div>';
   }
   function renderEnginesPage() {
@@ -1105,20 +1106,23 @@
       var cache = await caches.open(CACHE_NAME);
       var done = 0, doneBytes = 0;
       showProgress('正在写入「' + title + '」', '0 / ' + entries.length + ' 个文件');
-      for (var i = 0; i < entries.length; i++) {
-        var x = entries[i];
-        var key = new URL(BASE + 'vg/' + id + '/' + L.encodePath(x.path), location.origin).href;
-        await cache.put(key, new Response(x.blob, { headers: { 'Content-Type': L.mimeOf(x.path) } }));
-        done++;
-        doneBytes += (x.size || x.blob.size || 0);
-        if (done % 4 === 0 || done === entries.length) {
-          updateProgress(done / entries.length, done + ' / ' + entries.length + ' 个文件 · ' + fmtSize(doneBytes) + ' / ' + fmtSize(total));
-          await new Promise(function (r) { setTimeout(r, 0); });
-        }
+      // 每批并发写 4 个文件到 Cache Storage：文件多的大作品导入明显更快
+      var BATCH = 4;
+      for (var i = 0; i < entries.length; i += BATCH) {
+        var batch = entries.slice(i, i + BATCH);
+        await Promise.all(batch.map(function (x) {
+          var key = new URL(BASE + 'vg/' + id + '/' + L.encodePath(x.path), location.origin).href;
+          return cache.put(key, new Response(x.blob, { headers: { 'Content-Type': L.mimeOf(x.path) } }));
+        }));
+        done += batch.length;
+        batch.forEach(function (x) { doneBytes += (x.size || x.blob.size || 0); });
+        updateProgress(done / entries.length, done + ' / ' + entries.length + ' 个文件 · ' + fmtSize(doneBytes) + ' / ' + fmtSize(total));
+        await new Promise(function (r) { setTimeout(r, 0); });
       }
       var g = {
         id: id, title: title, engine: engine, engineName: info.name,
         size: total, fileCount: entries.length, entry: entry, virtual: true,
+        wasm: L.wasmRuntimeFor(engine, paths) || null,
         addedAt: Date.now(), lastPlayed: 0, playtime: 0, favorite: false
       };
       await dbPut(g);
@@ -1339,6 +1343,8 @@
     await ensureDemo();
     state.games = sortGames(await dbGetAll());
     render();
+    var h = (location.hash || '').replace('#', '');
+    if (h === 'home' || h === 'library' || h === 'activity' || h === 'settings') { state.tab = h; render(); }
     state.sw = await initSW();
     clearCacheV2();
     if (navigator.storage && navigator.storage.persist) {

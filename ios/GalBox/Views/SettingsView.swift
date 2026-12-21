@@ -9,7 +9,7 @@ struct SettingsView: View {
     @State private var notice: String?
 
     private var appVersion: String {
-        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.2.0"
+        (Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String) ?? "0.6.0"
     }
 
     private var buildNumber: String {
@@ -68,7 +68,7 @@ struct SettingsView: View {
         } header: {
             Text("运行环境")
         } footer: {
-            Text("当前可运行：HTML5、TyranoScript、WebGAL、Monogatari、RPG Maker MV / MZ，Unity(WebGL)、Godot(Web) 导出包，以及经内置 Ruffle（WASM）运行的 Flash（.swf）作品。Ren'Py、KRKR、NScripter 属于下一批原生内核。")
+            Text("当前可运行：HTML5、TyranoScript、WebGAL、Monogatari、RPG Maker MV / MZ，Unity(WebGL)、Godot(Web) 导出包，经内置 Ruffle（WASM）运行的 Flash（.swf）作品，Ren'Py 官方 Web 导出包，以及经内置 WASM 内核运行的 NScripter、RealLive、VNDS、KRKR（Kirikiroid2）、SiglusEngine。未做 Web 导出的原生 Ren'Py 工程属于下一批原生内核。")
         }
     }
 

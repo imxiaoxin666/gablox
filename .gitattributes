@@ -1,0 +1,9 @@
+* text=auto eol=lf
+*.wasm binary
+*.png binary
+*.jpg binary
+*.zip binary
+*.ico binary
+
+# 上传包（git archive）不含测试目录：控制网页上传文件数 ≤ 100；测试文件仍在仓库中
+test/ export-ignore

@@ -65,6 +65,8 @@
       openUrlMode: 'confirm',
       backgroundColor: '#000000',
       contextMenu: 'rightClickOnly',
+      logLevel: 'error',
+      maxExecutionDuration: 30,
       forceScale: true,
       forceAlign: true
     };

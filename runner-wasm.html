@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="theme-color" content="#060913">
+  <title>GalBox · WASM 引擎运行器</title>
+  <style>
+    html, body { margin: 0; padding: 0; width: 100%; height: 100%; background: #000; overflow: hidden; }
+    #rt { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #000; }
+    #rtStatus {
+      position: absolute; left: 50%; bottom: calc(22px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+      max-width: 86%; padding: 9px 16px; border-radius: 999px; box-sizing: border-box;
+      background: rgba(8, 12, 28, .82); border: 1px solid rgba(255, 255, 255, .14); color: #e8ecff;
+      font: 13px/1.5 -apple-system, BlinkMacSystemFont, "PingFang SC", "Microsoft YaHei", sans-serif;
+      text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+      backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); z-index: 5; transition: opacity .25s;
+    }
+    #rtStatus.hidden { opacity: 0; pointer-events: none; }
+    #rtStatus.err { color: #ffd9df; border-color: rgba(255, 107, 139, .45); white-space: normal; }
+  </style>
+</head>
+<body>
+  <iframe id="rt" title="WASM 引擎" allow="autoplay; fullscreen; gamepad; clipboard-read; clipboard-write"></iframe>
+  <div id="rtStatus">正在准备 WASM 引擎…</div>
+  <script src="runner-wasm.js"></script>
+</body>
+</html>

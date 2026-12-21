@@ -1,0 +1,16 @@
+# macOS / Xcode
+.DS_Store
+ios/build/
+ios/GalBox.xcodeproj/
+ios/Payload/
+DerivedData/
+*.ipa
+*.xcuserstate
+
+# local test output
+test/tmp/chrome-profile/
+shots/
+
+# generated test fixtures (run test/make_fixtures.py)
+test/tmp/*.zip
+test/tmp/*.swf

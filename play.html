@@ -15,23 +15,119 @@
   <link rel="stylesheet" href="play.css">
 </head>
 <body>
-  <div id="frameWrap">
+  <div id="frameWrap" class="ratio-fit">
     <iframe id="gameFrame" title="游戏画面" allow="autoplay; fullscreen; gamepad; accelerometer; gyroscope"></iframe>
   </div>
 
+  <!-- 点击顶部区域唤出菜单（可在 其他 → 操控设置 关闭） -->
   <div id="tapzone" aria-hidden="true"></div>
 
-  <div id="bar" class="bar">
-    <button id="btnBack" class="pill" aria-label="返回游戏库">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg>
-      <span>游戏库</span>
-    </button>
-    <div id="barTitle" class="pill title"><b id="barName">游玩中</b><span id="barEngine"></span></div>
-    <button id="btnReload" class="pill" aria-label="重新载入">
-      <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 11a8 8 0 1 0-.6 4"/><path d="M20 5v6h-6"/></svg>
-    </button>
+  <!-- 性能 HUD -->
+  <div id="hud" class="hud hidden" aria-hidden="true">
+    <span id="hudFps">-- FPS</span><span id="hudTime">00:00</span><span id="hudMem"></span>
   </div>
 
+  <!-- 悬浮把手：点一下打开游戏菜单 -->
+  <button id="fab" class="fab" aria-label="打开游戏菜单" title="游戏菜单（双击重新载入）">
+    <svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="8" cy="9" r="1.7"/><circle cx="16" cy="9" r="1.7"/><circle cx="8" cy="15" r="1.7"/><circle cx="16" cy="15" r="1.7"/></svg>
+  </button>
+
+  <!-- 菜单层 -->
+  <div id="menuLayer" class="menu-layer" aria-hidden="true">
+    <div id="menuBackdrop" class="menu-backdrop"></div>
+
+    <!-- 主面板 -->
+    <section id="panelMain" class="panel" role="dialog" aria-label="游戏菜单">
+      <header class="panel-head">
+        <div class="ttl-wrap">
+          <b id="barName" class="panel-title">游玩中</b>
+          <span id="barEngine" class="panel-eng"></span>
+        </div>
+        <div class="head-acts">
+          <button class="hbtn" data-act="guide" aria-label="攻略" title="攻略"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6.5C10.4 5.1 8.2 4.4 4.5 4.5v13c3.7-.1 5.9.6 7.5 2 1.6-1.4 3.8-2.1 7.5-2v-13c-3.7-.1-5.9.6-7.5 2z"/><path d="M12 6.5v13"/></svg></button>
+          <button class="hbtn pink" data-act="shot" aria-label="截图" title="截图"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.6A1.6 1.6 0 0 1 5.6 7h2l1.1-1.8h6.6L16.4 7h2A1.6 1.6 0 0 1 20 8.6v8.8a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 17.4z"/><circle cx="12" cy="13" r="3.1"/></svg></button>
+          <button class="hbtn" data-act="close" aria-label="收起菜单" title="收起"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+        </div>
+      </header>
+
+      <div class="grid8">
+        <button class="tile" data-act="save"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v10"/><path d="M8 10.5l4 4 4-4"/><path d="M5 16.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1.5"/></svg><span>存档</span></button>
+        <button class="tile" data-act="load"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M12 14V4"/><path d="M8 7.5l4-4 4 4"/><path d="M5 16.5V18a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-1.5"/></svg><span>读档</span></button>
+        <button class="tile" data-act="rewind"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M11.5 6.2v11.6a.6.6 0 0 1-.97.47L3.6 12.47a.6.6 0 0 1 0-.94l6.93-5.8a.6.6 0 0 1 .97.47z"/><path d="M20 6.2v11.6a.6.6 0 0 1-.97.47l-6.93-5.8a.6.6 0 0 1 0-.94l6.93-5.8A.6.6 0 0 1 20 6.2z"/></svg><span>后退</span></button>
+        <button class="tile" data-act="skip"><svg viewBox="0 0 24 24" width="22" height="22" fill="currentColor" aria-hidden="true"><path d="M4 6.2v11.6a.6.6 0 0 0 .97.47l6.93-5.8a.6.6 0 0 0 0-.94L4.97 5.73A.6.6 0 0 0 4 6.2z"/><path d="M12.5 6.2v11.6a.6.6 0 0 0 .97.47l6.93-5.8a.6.6 0 0 0 0-.94l-6.93-5.8a.6.6 0 0 0-.97.47z"/></svg><span>快进</span></button>
+        <button class="tile" data-act="history"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4.5 6.5A1.5 1.5 0 0 1 6 5h12a1.5 1.5 0 0 1 1.5 1.5v8A1.5 1.5 0 0 1 18 16h-6.5L7 19.5V16H6a1.5 1.5 0 0 1-1.5-1.5z"/><path d="M8 8.8h8M8 11.6h5.5"/></svg><span>历史对话</span></button>
+        <button class="tile" data-act="auto"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8"/><path d="M10.2 8.8l4.6 3.2-4.6 3.2z" fill="currentColor" stroke="none"/></svg><span>自动播放</span></button>
+        <button class="tile" data-act="mouse"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7 4l10.5 8.2-4.7.7 2.4 5.2-2.1 1-2.4-5.3L7 17.4z"/><path d="M17.4 4.2v2.6M20 5.5h-2.6M19.3 16v2.4M20.5 17.2h-2.4"/></svg><span>鼠标</span></button>
+        <button class="tile" data-act="gmenu"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M8.5 7h11M8.5 12h11M8.5 17h11"/><circle cx="4.6" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="4.6" cy="12" r="1" fill="currentColor" stroke="none"/><circle cx="4.6" cy="17" r="1" fill="currentColor" stroke="none"/></svg><span>菜单</span></button>
+      </div>
+
+      <div class="row2">
+        <button class="rowbtn" data-act="report"><span>错误报告</span><svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button>
+        <div class="rowhud">
+          <span>性能 HUD</span>
+          <button id="hudSwitch" class="switch" role="switch" aria-checked="false" aria-label="性能 HUD" data-set="hud"><i></i></button>
+        </div>
+      </div>
+
+      <div class="foot2">
+        <button class="bigbtn" data-act="more"><span class="ico"><svg viewBox="0 0 24 24" width="18" height="18" fill="currentColor" aria-hidden="true"><circle cx="6.5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="17.5" cy="12" r="1.7"/></svg></span>其他</button>
+        <button class="bigbtn danger" data-act="exit"><span class="ico"><svg viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="8.4"/><path d="M9.2 9.2l5.6 5.6M14.8 9.2l-5.6 5.6"/></svg></span>退出</button>
+      </div>
+    </section>
+
+    <!-- 其他 -->
+    <section id="panelMore" class="panel hidden" role="dialog" aria-label="其他">
+      <header class="panel-head">
+        <button class="hbtn" data-act="back-main" aria-label="返回"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <b class="panel-title sub">其他</b>
+        <div class="head-acts">
+          <button class="hbtn pink" data-act="shot" aria-label="截图" title="截图"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 8.6A1.6 1.6 0 0 1 5.6 7h2l1.1-1.8h6.6L16.4 7h2A1.6 1.6 0 0 1 20 8.6v8.8a1.6 1.6 0 0 1-1.6 1.6H5.6A1.6 1.6 0 0 1 4 17.4z"/><circle cx="12" cy="13" r="3.1"/></svg></button>
+          <button class="hbtn" data-act="close" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+      </header>
+      <div class="list">
+        <button class="lrow" data-act="sub" data-sub="display">
+          <i class="sq"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="4.5" width="17" height="11.5" rx="2"/><path d="M9 20h6M12 16v4"/></svg></i>
+          <span>画面设置</span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <button class="lrow" data-act="sub" data-sub="control">
+          <i class="sq"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M7.2 7.5h9.6a4.2 4.2 0 0 1 4.1 5l-.7 3.3a2.2 2.2 0 0 1-3.8 1l-1.6-1.7H9.2l-1.6 1.7a2.2 2.2 0 0 1-3.8-1l-.7-3.3a4.2 4.2 0 0 1 4.1-5z"/><path d="M8 10.6v3M6.5 12.1h3"/><circle cx="15.4" cy="11.3" r=".7" fill="currentColor" stroke="none"/><circle cx="17.2" cy="13" r=".7" fill="currentColor" stroke="none"/></svg></i>
+          <span>操控设置</span>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <button class="lrow" data-act="sub" data-sub="translate">
+          <i class="sq"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5.5h9M8.5 3.5v2M11 5.5c-.4 3.4-2.5 6.2-6 8"/><path d="M6 8.2c1 2.6 3.2 4.6 6 5.6"/><path d="M13 20l3.6-8.5L20.2 20M14.3 17.2h4.6"/></svg></i>
+          <span>翻译设置</span>
+          <em id="valTranslate">已关闭</em>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+        <button class="lrow" data-act="sub" data-sub="external">
+          <i class="sq"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="5" width="16" height="14" rx="2"/><circle cx="9" cy="10" r="1.4"/><path d="M4.5 17l4.8-4.4 3.4 3 2.6-2.2 4.2 3.6"/></svg></i>
+          <span>外置对话框</span>
+          <em id="valExternal">已关闭</em>
+          <svg class="chev" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg>
+        </button>
+      </div>
+    </section>
+
+    <!-- 二级页面（画面 / 操控 / 翻译 / 外置 / 攻略 / 错误报告） -->
+    <section id="panelSub" class="panel hidden" role="dialog">
+      <header class="panel-head">
+        <button class="hbtn" data-act="sub-back" aria-label="返回"><svg viewBox="0 0 24 24" width="19" height="19" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button>
+        <b id="subTitle" class="panel-title sub">设置</b>
+        <div class="head-acts">
+          <button class="hbtn" data-act="close" aria-label="关闭" title="关闭"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+        </div>
+      </header>
+      <div id="subBody" class="sub-body"></div>
+    </section>
+  </div>
+
+  <div id="toast" class="ptoast" role="status"></div>
+  <div id="shotFlash" class="shot-flash" aria-hidden="true"></div>
+
+  <!-- 加载遮罩 -->
   <div id="loading">
     <div class="load-glow" aria-hidden="true"></div>
     <div class="spinner" aria-hidden="true"></div>

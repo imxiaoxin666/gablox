@@ -21,7 +21,11 @@ enum EngineDetector {
         }
 
         if some("\\.xp3$") { return "krkr" }
-        if hasBase("nscript.dat") || hasBase("nscript.___") || some("\\.(nsa|ns2|ns3)$") { return "nscript" }
+        if hasBase("nscript.dat") || hasBase("nscript.___") || hasBase("nscr_sec.dat") || hasBase("onscript.nt2") || hasBase("onscript.nt3")
+            || hasBase("pscript.dat") || hasBase("0.utf") || hasBase("0.txt") || hasBase("00.txt") || some("\\.(nsa|ns2|ns3|sar)$") { return "nscript" }
+        if isRealLive(paths: paths) { return "reallive" }
+        if isVnds(paths: paths) { return "vnds" }
+        if some("(^|/)scene[^/]*\\.pck$") { return "siglus" }
         if some("(^|/)renpy/") || some("(^|/)game/[^/]+\\.(rpyc?|rpymc?)$") || some("\\.rpa$") { return "renpy" }
         if some("(^|/)js/rmmz_[a-z_]+\\.js$") || hasBase("rmmz_core.js") { return "rpgmz" }
         if some("(^|/)js/rpg_[a-z_]+\\.js$") || hasBase("rpg_core.js") { return "rpgmv" }
@@ -35,8 +39,69 @@ enum EngineDetector {
             if some("\\.wasm$") || hasBase("index.html") { return "godotweb" }
             return "godot"
         }
+        if isRenPyWebExport(paths: paths) { return "renpyweb" }
+        if some("(^|/)monogatari[^/]*\\.(js|css)$") || hasBase("monogatari.js") || hasBase("monogatari.css") { return "monogatari" }
         if hasBase("index.html") || hasBase("index.htm") { return "html5" }
         return "unknown"
+    }
+
+    /// Ren'Py 官方 Web（WASM）导出包：有 index.html，且带 renpy 的 wasm/data 引擎文件，或 renpy.js + game.zip；
+    /// 与需要原生内核的 Ren'Py 工程（renpy/ 目录、game/*.rpyc、.rpa）区分开。与 `lib.js` 的 isRenPyWebExport 一致。
+    static func isRenPyWebExport(paths: [String]) -> Bool {
+        let lowered = paths.map(lower)
+        let bases = Set(lowered.compactMap { $0.split(separator: "/").last.map(String.init) })
+        func hasBase(_ name: String) -> Bool { bases.contains(name) }
+        func some(_ pattern: String) -> Bool {
+            lowered.contains { $0.range(of: pattern, options: .regularExpression) != nil }
+        }
+        if !hasBase("index.html") && !hasBase("index.htm") { return false }
+        if some("(^|/)renpy[^/]*\\.(wasm|data)(\\.gz)?$") { return true }
+        let packed = hasBase("game.zip") || hasBase("game.data") || hasBase("renpy.zip") || hasBase("game.tar.gz")
+        if packed && (hasBase("renpy.js") || hasBase("renpy-pre.js")) { return true }
+        return false
+    }
+
+    /// RealLive：Gameexe.ini + Seen.txt（部分版本在 KINETICDATA / REALLIVEDATA 子目录里）。与 `lib.js` 的 isRealLive 一致。
+    static func isRealLive(paths: [String]) -> Bool {
+        let lowered = paths.map(lower)
+        let bases = Set(lowered.compactMap { $0.split(separator: "/").last.map(String.init) })
+        let hasExe = bases.contains("gameexe.ini")
+        let hasSeen = bases.contains("seen.txt")
+        let hasG00 = lowered.contains { $0.range(of: "\\.g00$", options: .regularExpression) != nil }
+        return hasSeen ? (hasExe || hasG00) : (hasExe && hasG00)
+    }
+
+    /// VNDS 移植作品：info.txt + 脚本（script/、script.zip、script.txt 或资源包）。与 `lib.js` 的 isVnds 一致。
+    static func isVnds(paths: [String]) -> Bool {
+        let lowered = paths.map(lower)
+        let bases = Set(lowered.compactMap { $0.split(separator: "/").last.map(String.init) })
+        if !bases.contains("info.txt") { return false }
+        let hasScriptDir = lowered.contains { $0.range(of: "(^|/)script/", options: .regularExpression) != nil }
+        let hasScript = bases.contains("script.zip") || bases.contains("script.txt") || hasScriptDir
+        let hasPacks = bases.contains("background.zip") || bases.contains("background/")
+            || bases.contains("sound.zip") || bases.contains("foreground.zip")
+        return hasScript || (hasPacks && bases.contains("icon.png"))
+    }
+
+    /// NScripter 变体：Ponscripter 读 UTF-8 脚本（pscript.dat / 0.utf / *.pscript），其余走 ONScripter。与 `lib.js` 的 nscriptRuntime 一致。
+    static func nscriptRuntime(paths: [String]) -> String {
+        let lowered = paths.map(lower)
+        let bases = Set(lowered.compactMap { $0.split(separator: "/").last.map(String.init) })
+        if bases.contains("pscript.dat") || bases.contains("0.utf")
+            || lowered.contains(where: { $0.range(of: "\\.(pscript|utf)$", options: .regularExpression) != nil }) { return "pons" }
+        return "ons"
+    }
+
+    /// 需要内置 WASM 运行器（不是普通 iframe 网页）的引擎：返回 rlvm / ons / pons / vnds / krkr / siglus，否则 nil。
+    static func wasmRuntimeFor(engineKey: String, paths: [String]) -> String? {
+        switch engineKey {
+        case "reallive": return "rlvm"
+        case "nscript": return nscriptRuntime(paths: paths)
+        case "vnds": return "vnds"
+        case "krkr": return "krkr"
+        case "siglus": return "siglus"
+        default: return nil
+        }
     }
 
     /// 选择最浅、路径最短的 index.html / index.htm，忽略引擎内部目录里的入口页。
@@ -88,9 +153,46 @@ enum EngineDetector {
         return best
     }
 
-    /// 按引擎选择入口：Flash 取 .swf，其余 Web 引擎取最浅的 index.html。
+    /// 按引擎选择入口：Flash 取 .swf，WASM 运行器引擎取标志文件，其余 Web 引擎取最浅的 index.html。
     static func entryFor(engineKey: String, paths: [String]) -> String? {
-        engineKey == "flash" ? findFlashEntry(paths: paths) : findEntry(paths: paths)
+        if engineKey == "flash" { return findFlashEntry(paths: paths) }
+        if ["reallive", "nscript", "vnds", "krkr", "siglus"].contains(engineKey) {
+            return findWasmEntry(engineKey: engineKey, paths: paths)
+        }
+        return findEntry(paths: paths)
+    }
+
+    /// WASM 运行器引擎没有 index.html：入口取标志文件（只用于判定「可运行」与定位作品根）。
+    static func findWasmEntry(engineKey: String, paths: [String]) -> String? {
+        let want: [String]
+        switch engineKey {
+        case "reallive": want = ["gameexe.ini", "seen.txt"]
+        case "nscript": want = ["nscript.dat", "nscript.___", "nscr_sec.dat", "onscript.nt2", "onscript.nt3", "pscript.dat", "0.utf", "0.txt", "00.txt"]
+        case "vnds": want = ["info.txt", "script.zip", "script.txt"]
+        case "krkr": want = ["data.xp3", "startup.xp3", "patch.xp3"]
+        case "siglus": want = ["scene.pck", "gameexe.dat", "gameexe.ini"]
+        default: return nil
+        }
+        let list = paths.map { $0.replacingOccurrences(of: "\\", with: "/") }
+        for name in want {
+            var best: String?
+            for p in list {
+                guard p.lowercased().split(separator: "/").last.map(String.init) == name else { continue }
+                if best == nil || p.split(separator: "/").count < best!.split(separator: "/").count { best = p }
+            }
+            if let best { return best }
+        }
+        // krkr / siglus 没有约定文件名时，退回：最浅的 .xp3 / Scene*.pck（与 lib.js 的 findWasmEntry 一致）
+        if engineKey == "krkr" || engineKey == "siglus" {
+            let pattern = engineKey == "krkr" ? "\\.xp3$" : "(^|/)scene[^/]*\\.pck$"
+            var best: String?
+            for p in list {
+                guard p.lowercased().range(of: pattern, options: .regularExpression) != nil else { continue }
+                if best == nil || p.split(separator: "/").count < best!.split(separator: "/").count { best = p }
+            }
+            if let best { return best }
+        }
+        return nil
     }
 
     static func analyze(paths: [String]) -> Analysis {
@@ -164,7 +266,7 @@ enum EngineDetector {
         "mp4": "video/mp4", "webm": "video/webm", "ogv": "video/ogg", "m4v": "video/mp4", "mov": "video/quicktime",
         "woff": "font/woff", "woff2": "font/woff2", "ttf": "font/ttf", "otf": "font/otf",
         "eot": "application/vnd.ms-fontobject", "wasm": "application/wasm", "map": "application/json",
-        "csv": "text/csv; charset=utf-8", "swf": "application/x-shockwave-flash",
+        "csv": "text/csv; charset=utf-8", "swf": "application/x-shockwave-flash", "zip": "application/zip",
     ]
 
     static func ext(of path: String) -> String {

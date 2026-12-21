@@ -17,7 +17,7 @@
     mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', m4v: 'video/mp4', mov: 'video/quicktime',
     woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf', eot: 'application/vnd.ms-fontobject',
     wasm: 'application/wasm', map: 'application/json', csv: 'text/csv; charset=utf-8',
-    swf: 'application/x-shockwave-flash'
+    swf: 'application/x-shockwave-flash', zip: 'application/zip', mjs: 'text/javascript; charset=utf-8'
   };
 
   function extOf(p) {
@@ -38,13 +38,14 @@
     { key: 'unityweb', name: 'Unity（WebGL）', status: 'beta', note: '仅 WebGL 导出包（Build/*.wasm|data，兼容 .br/.gz/.unityweb）；性能取决于作品体积' },
     { key: 'godotweb', name: 'Godot（Web）', status: 'beta', note: '仅 Web 导出包（.pck + .wasm）；已开启跨源隔离，兼容多线程导出' },
     { key: 'flash', name: 'Adobe Flash', status: 'ready', note: '内置 Ruffle 0.8（WASM）运行 .swf；AS1/AS2 兼容良好，AS3 部分支持' },
-    { key: 'krkr', name: 'KRKR', status: 'next', note: 'KiriKiri / .xp3，基于开源 Kirikiroid2 移植原生内核' },
-    { key: 'nscript', name: 'NScripter（ONScripter）', status: 'next', note: 'nscript.dat / nscript.___ / .nsa，基于开源 ONScripter 内核' },
+    { key: 'krkr', name: 'KRKR', status: 'ready', note: '内置 Kirikiroid2（WebAssembly）运行 .xp3 作品（data.xp3 等）：按需读取归档、多线程（跨源隔离），含对商业作品常用插件 DLL 的重实现；内核约 30 MB，iOS 16.4+' },
+    { key: 'nscript', name: 'NScripter（ONScripter）', status: 'ready', note: '内置 OnscripterYuri（WASM）运行 nscript.dat / 0.txt / .nsa 游戏，GBK 与 Shift-JIS 脚本自动识别' },
     { key: 'renpy', name: 'Ren\'Py', status: 'next', note: 'MIT 开源，官方提供 iOS 构建支持，优先度最高；移植方案与宿主接口已就绪，运行时待链接' },
-    { key: 'reallive', name: 'RealLive', status: 'plan' },
+    { key: 'renpyweb', name: 'Ren\'Py（Web 导出）', status: 'beta', note: '官方 Web（WASM）导出包：含 index.html 与 renpy.wasm / renpy.data / game.zip，按静态站点直接运行；未做 Web 导出的原生 Ren\'Py 工程仍走原生内核' },
+    { key: 'reallive', name: 'RealLive', status: 'beta', note: '内置 rlvm（WASM）运行 Gameexe.ini + Seen.txt 的 RealLive 作品（Kanon / Air / Clannad / Little Busters 等，兼容性受 rlvm 限制）' },
     { key: 'avg32', name: 'AVG32', status: 'plan' },
     { key: 'uk2', name: 'UK2', status: 'plan' },
-    { key: 'siglus', name: 'SiglusEngine', status: 'plan' },
+    { key: 'siglus', name: 'SiglusEngine', status: 'beta', note: '内置 siglus_rs（Rust→WASM）运行 Scene*.pck + Gameexe 的 SiglusEngine 作品（Little Busters! / Rewrite+ / Summer Pockets 等）；兼容性仍在完善，内核约 16 MB' },
     { key: 'prototype', name: 'PROTOTYPE', status: 'plan' },
     { key: 'qlie', name: 'QLIE', status: 'plan' },
     { key: 'entis', name: 'EntisGLS', status: 'plan' },
@@ -58,7 +59,7 @@
     { key: 'snnn', name: 'SystemNNN', status: 'plan' },
     { key: 'pymo', name: 'PyMO', status: 'plan' },
     { key: 'pixel', name: 'Pixel Game Maker MV', status: 'plan' },
-    { key: 'vnds', name: 'VNDS', status: 'plan' },
+    { key: 'vnds', name: 'VNDS', status: 'beta', note: '内置 VNDS-LOVE（LÖVE WASM）运行 info.txt + script.zip 的 VNDS 移植作品；进入后点作品封面开始，用方向键 + 确定选择' },
     { key: 'unity', name: 'Unity（原生包）', status: 'plan', note: '原生 il2cpp 包无法通用兼容，仅 WebGL 导出可运行' },
     { key: 'aiswin', name: 'AISWIN', status: 'plan' },
     { key: 'mages', name: 'MAGES.', status: 'plan' },
@@ -86,7 +87,7 @@
   function engineInfo(key) { return ENGINE_MAP[key] || ENGINE_MAP.unknown; }
   function engineName(key) { return engineInfo(key).name; }
 
-  var RUNNABLE = ['html5', 'tyrano', 'webgal', 'monogatari', 'rpgmv', 'rpgmz', 'unityweb', 'godotweb', 'flash'];
+  var RUNNABLE = ['html5', 'tyrano', 'webgal', 'monogatari', 'rpgmv', 'rpgmz', 'unityweb', 'godotweb', 'flash', 'renpyweb', 'nscript', 'reallive', 'vnds', 'krkr', 'siglus'];
 
   /* 每引擎的适配配置：runtime = web(页面 iframe) | ruffle(内置 Flash 运行器) | native(原生内核，待接入)
      isolated = 需要 SharedArrayBuffer / 跨源隔离（SW 已统一加 COOP+COEP）
@@ -95,15 +96,19 @@
     html5: { runtime: 'web', tags: ['WebGL / Canvas', '直接用内置 Web 运行时'] },
     tyrano: { runtime: 'web', tags: ['HTML5 系', '.ks 剧本', 'entry: index.html'] },
     webgal: { runtime: 'web', tags: ['HTML5 系', 'webgal/ 运行时'] },
-    monogatari: { runtime: 'web', tags: ['HTML5 系', 'entry: index.html'] },
+    monogatari: { runtime: 'web', tags: ['HTML5 系', 'monogatari.js', 'entry: index.html'] },
     rpgmv: { runtime: 'web', tags: ['需 Web 导出', 'IndexedDB 存档'] },
     rpgmz: { runtime: 'web', tags: ['需 Web 导出', 'IndexedDB 存档'] },
     unityweb: { runtime: 'web', isolated: true, heavy: true, tags: ['WebGL', 'WASM', '跨源隔离', '需 WebGL 导出'] },
     godotweb: { runtime: 'web', isolated: true, heavy: true, tags: ['WASM', '跨源隔离', '.pck 直读'] },
     flash: { runtime: 'ruffle', tags: ['Ruffle 0.8 WASM', 'AS1 / AS2', 'AS3 部分支持'] },
-    krkr: { runtime: 'native', tags: ['原生内核', 'Kirikiroid2 路线', '下一批'] },
-    nscript: { runtime: 'native', tags: ['原生内核', 'ONScripter 路线', '下一批'] },
-    renpy: { runtime: 'native', tags: ['原生内核', 'renios 路线', '方案就绪'] }
+    krkr: { runtime: 'wasm', isolated: true, heavy: true, tags: ['Kirikiroid2 WASM', '.xp3 按需读取', '多线程·跨源隔离', '内核约 30 MB', 'iOS 16.4+'] },
+    nscript: { runtime: 'wasm', heavy: true, tags: ['OnscripterYuri WASM', 'nscript.dat / 0.txt / .nsa', 'GBK·Shift-JIS 自动识别', '按需读取文件'] },
+    renpy: { runtime: 'native', tags: ['原生内核', 'renios 路线', '方案就绪'] },
+    renpyweb: { runtime: 'web', heavy: true, tags: ['官方 Web 导出', 'WASM', '存档在浏览器'] },
+    reallive: { runtime: 'wasm', heavy: true, tags: ['rlvm WASM 内核', 'Gameexe.ini + Seen.txt', '按需读取文件', 'IDBFS 存档'] },
+    vnds: { runtime: 'wasm', heavy: false, tags: ['VNDS-LOVE · LÖVE WASM', 'info.txt + script.zip', '触屏方向键选择'] },
+    siglus: { runtime: 'wasm', heavy: true, tags: ['siglus_rs WASM', 'Scene*.pck + Gameexe', '内核约 16 MB'] }
   };
   function engineProfile(key) { return PROFILES[key] || { runtime: 'none', tags: [] }; }
 
@@ -125,7 +130,11 @@
     function some(re) { return ls.some(function (p) { return re.test(p); }); }
 
     if (some(/\.xp3$/)) return 'krkr';
-    if (hasBase('nscript.dat') || hasBase('nscript.___') || some(/\.(nsa|ns2|ns3)$/)) return 'nscript';
+    if (hasBase('nscript.dat') || hasBase('nscript.___') || hasBase('nscr_sec.dat') || hasBase('onscript.nt2') || hasBase('onscript.nt3')
+        || hasBase('pscript.dat') || hasBase('0.utf') || hasBase('0.txt') || hasBase('00.txt') || some(/\.(nsa|ns2|ns3|sar)$/)) return 'nscript';
+    if (isRealLive(paths)) return 'reallive';
+    if (isVnds(paths)) return 'vnds';
+    if (some(/(^|\/)scene[^\/]*\.pck$/)) return 'siglus';
     if (some(/(^|\/)renpy\//) || some(/(^|\/)game\/[^/]+\.(rpyc?|rpymc?)$/) || some(/\.rpa$/)) return 'renpy';
     if (some(/(^|\/)js\/rmmz_[a-z_]+\.js$/) || hasBase('rmmz_core.js')) return 'rpgmz';
     if (some(/(^|\/)js\/rpg_[a-z_]+\.js$/) || hasBase('rpg_core.js')) return 'rpgmv';
@@ -139,8 +148,64 @@
       if (some(/\.wasm$/) || hasBase('index.html')) return 'godotweb';
       return 'godot';
     }
+    if (isRenPyWebExport(paths)) return 'renpyweb';
+    if (some(/(^|\/)monogatari[^\/]*\.(js|css)$/) || hasBase('monogatari.js') || hasBase('monogatari.css')) return 'monogatari';
     if (hasBase('index.html') || hasBase('index.htm')) return 'html5';
     return 'unknown';
+  }
+
+  /* Ren'Py 官方 Web（WASM）导出包：有 index.html，且带 renpy 的 wasm/data 引擎文件或 renpy.js + game.zip；
+     与需要原生内核的 Ren'Py 工程（renpy/ 目录、game/*.rpyc、.rpa）区分开 */
+  function isRenPyWebExport(paths) {
+    var ls = (paths || []).map(function (p) { return String(p).replace(/\\/g, '/').toLowerCase(); });
+    var bases = ls.map(function (p) { return p.split('/').pop(); });
+    function hasBase(b) { return bases.indexOf(b) !== -1; }
+    function some(re) { return ls.some(function (p) { return re.test(p); }); }
+    if (!hasBase('index.html') && !hasBase('index.htm')) return false;
+    if (some(/(^|\/)renpy[^\/]*\.(wasm|data)(\.gz)?$/)) return true;
+    var packed = hasBase('game.zip') || hasBase('game.data') || hasBase('renpy.zip') || hasBase('game.tar.gz');
+    if (packed && (hasBase('renpy.js') || hasBase('renpy-pre.js'))) return true;
+    return false;
+  }
+
+  /* RealLive：Gameexe.ini + Seen.txt（部分版本在 KINETICDATA / REALLIVEDATA 子目录里） */
+  function isRealLive(paths) {
+    var ls = (paths || []).map(function (p) { return String(p).replace(/\\/g, '/').toLowerCase(); });
+    var bases = ls.map(function (p) { return p.split('/').pop(); });
+    var hasExe = bases.indexOf('gameexe.ini') !== -1;
+    var hasSeen = bases.indexOf('seen.txt') !== -1;
+    var hasG00 = ls.some(function (p) { return /\.g00$/.test(p); });
+    return hasSeen ? (hasExe || hasG00) : (hasExe && hasG00);
+  }
+
+  /* VNDS 移植作品：info.txt + 脚本（script/、script.zip、script.txt 或资源包） */
+  function isVnds(paths) {
+    var ls = (paths || []).map(function (p) { return String(p).replace(/\\/g, '/').toLowerCase(); });
+    var bases = ls.map(function (p) { return p.split('/').pop(); });
+    if (bases.indexOf('info.txt') === -1) return false;
+    var hasScript = bases.indexOf('script.zip') !== -1 || bases.indexOf('script.txt') !== -1
+      || ls.some(function (p) { return /(^|\/)script\//.test(p); });
+    var hasPacks = bases.indexOf('background.zip') !== -1 || bases.indexOf('background/') !== -1
+      || bases.indexOf('sound.zip') !== -1 || bases.indexOf('foreground.zip') !== -1;
+    return hasScript || (hasPacks && bases.indexOf('icon.png') !== -1);
+  }
+
+  /* NScripter 变体：Ponscripter 读 UTF-8 脚本（pscript.dat / 0.utf / *.pscript），其余走 ONScripter */
+  function nscriptRuntime(paths) {
+    var ls = (paths || []).map(function (p) { return String(p).replace(/\\/g, '/').toLowerCase(); });
+    var bases = ls.map(function (p) { return p.split('/').pop(); });
+    if (bases.indexOf('pscript.dat') !== -1 || bases.indexOf('0.utf') !== -1 || ls.some(function (p) { return /\.(pscript|utf)$/.test(p); })) return 'pons';
+    return 'ons';
+  }
+
+  /* 需要内置 WASM 运行器（不是普通 iframe 网页）的引擎：返回运行器 key，否则 null */
+  function wasmRuntimeFor(engineKey, paths) {
+    if (engineKey === 'reallive') return 'rlvm';
+    if (engineKey === 'nscript') return nscriptRuntime(paths || []);
+    if (engineKey === 'vnds') return 'vnds';
+    if (engineKey === 'krkr') return 'krkr';
+    if (engineKey === 'siglus') return 'siglus';
+    return null;
   }
 
   function findEntry(paths) {
@@ -179,8 +244,41 @@
   }
 
   /* 按引擎选择入口：Flash 取 .swf，其余 Web 引擎取最浅的 index.html */
+  /* WASM 运行器引擎没有 index.html：入口取标志文件（只是占位，用来判定“可运行”与定位作品根） */
+  function findWasmEntry(engineKey, paths) {
+    var want;
+    if (engineKey === 'reallive') want = ['gameexe.ini', 'seen.txt'];
+    else if (engineKey === 'nscript') want = ['nscript.dat', 'nscript.___', 'nscr_sec.dat', 'onscript.nt2', 'onscript.nt3', 'pscript.dat', '0.utf', '0.txt', '00.txt'];
+    else if (engineKey === 'vnds') want = ['info.txt', 'script.zip', 'script.txt'];
+    else if (engineKey === 'krkr') want = ['data.xp3', 'startup.xp3', 'patch.xp3'];
+    else if (engineKey === 'siglus') want = ['scene.pck', 'gameexe.dat', 'gameexe.ini'];
+    else return null;
+    var list = (paths || []).map(function (p) { return String(p).replace(/\\/g, '/'); });
+    for (var i = 0; i < want.length; i++) {
+      var hit = null;
+      for (var j = 0; j < list.length; j++) {
+        if (list[j].toLowerCase().split('/').pop() === want[i]) {
+          if (!hit || list[j].split('/').length < hit.split('/').length) hit = list[j];
+        }
+      }
+      if (hit) return hit;
+    }
+    // krkr / siglus 没有约定文件名时，退回：最浅的 .xp3 / Scene*.pck
+    if (engineKey === 'krkr' || engineKey === 'siglus') {
+      var re = engineKey === 'krkr' ? /\.xp3$/i : /(^|\/)scene[^\/]*\.pck$/i;
+      var best = null;
+      for (var k = 0; k < list.length; k++) {
+        if (!re.test(list[k].toLowerCase())) continue;
+        if (!best || list[k].split('/').length < best.split('/').length) best = list[k];
+      }
+      if (best) return best;
+    }
+    return null;
+  }
+
   function entryFor(engineKey, paths) {
     if (engineKey === 'flash') return findFlashEntry(paths);
+    if (engineKey === 'reallive' || engineKey === 'nscript' || engineKey === 'vnds' || engineKey === 'krkr' || engineKey === 'siglus') return findWasmEntry(engineKey, paths);
     return findEntry(paths);
   }
 
@@ -293,7 +391,8 @@
   }
 
   return {
-    MIME: MIME, ENGINES: ENGINES, PROFILES: PROFILES, RUNNABLE: RUNNABLE,
+    MIME: MIME, ENGINES: ENGINES, PROFILES: PROFILES, RUNNABLE: RUNNABLE, isRenPyWebExport: isRenPyWebExport,
+    isRealLive: isRealLive, isVnds: isVnds, nscriptRuntime: nscriptRuntime, wasmRuntimeFor: wasmRuntimeFor, findWasmEntry: findWasmEntry,
     mimeOf: mimeOf, extOf: extOf, engineInfo: engineInfo, engineName: engineName, engineProfile: engineProfile,
     detectEngine: detectEngine, findEntry: findEntry, findFlashEntry: findFlashEntry, entryFor: entryFor,
     isRunnable: isRunnable,

@@ -9,12 +9,13 @@
 
 var BASE = new URL('./', self.location.href).pathname; // e.g. "/" or "/galbox/"
 var CACHE = 'galbox-files-v1';    // imported games: keep name so existing libraries survive updates
-var SHELL = 'galbox-shell-v2';
+var SHELL = 'galbox-shell-v3';
 var VG_PREFIX = BASE + 'vg/';
 var SHELL_FILES = [
   'index.html', 'app.css', 'app.js', 'lib.js', 'manifest.webmanifest',
   'play.html', 'play.css', 'play.js',
   'runner-flash.html', 'runner-flash.js',
+  'runner-wasm.html', 'runner-wasm.js',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png',
   'demo-game/index.html', 'demo-game/style.css', 'demo-game/game.js'
 ];
@@ -102,7 +103,8 @@ function guessType(path) {
     aac: 'audio/aac', flac: 'audio/flac', opus: 'audio/ogg',
     mp4: 'video/mp4', webm: 'video/webm', ogv: 'video/ogg', m4v: 'video/mp4', mov: 'video/quicktime',
     woff: 'font/woff', woff2: 'font/woff2', ttf: 'font/ttf', otf: 'font/otf',
-    wasm: 'application/wasm', map: 'application/json', swf: 'application/x-shockwave-flash'
+    wasm: 'application/wasm', map: 'application/json', swf: 'application/x-shockwave-flash',
+    zip: 'application/zip'
   };
   return map[ext] || 'application/octet-stream';
 }
@@ -124,9 +126,26 @@ async function serveVirtual(req, url) {
 
   var storedType = res.headers.get('Content-Type') || '';
   var type = storedType && storedType !== 'application/octet-stream' ? storedType : guessType(url.pathname);
+  var range = req.headers.get('range');
+
+  if (!range) {
+    // 没有 Range 的普通请求：直接把缓存响应的 body 流式透传，不再 await res.blob() 整文件读进内存
+    // （Unity / Godot 等大体积作品的静态资源与音视频可显著省内存、缩短首字节时间）
+    if (req.method === 'HEAD') {
+      var headBlob = await res.blob();
+      return isolated(new Response(null, {
+        status: 200,
+        headers: { 'Content-Type': type, 'Content-Length': String(headBlob.size), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }
+      }));
+    }
+    return isolated(new Response(res.body, {
+      status: 200,
+      headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }
+    }));
+  }
+
   var blob = await res.blob();
   var total = blob.size;
-  var range = req.headers.get('range');
 
   if (range) {
     var m = /bytes=(\d*)-(\d*)/.exec(range);

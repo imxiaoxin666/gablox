@@ -48,9 +48,64 @@ ok(L.engineProfile('renpy').runtime === 'native', 'renpy profile native');
 ok(L.engineProfile('unknown').runtime === 'none', 'unknown profile none');
 ok(L.mimeOf('G/movie.swf') === 'application/x-shockwave-flash', 'swf mime');
 ok(L.engineInfo('flash').status === 'ready', 'flash catalog status ready');
-ok(L.ENGINES.filter(e => e.status === 'ready').length === 7, '7 ready engines');
-ok(L.ENGINES.filter(e => e.status === 'beta').length === 2, '2 beta engines (unityweb, godotweb)');
-ok(L.RUNNABLE.length === 9 && L.RUNNABLE.indexOf('flash') !== -1, '9 runnable engines incl. flash');
+ok(L.ENGINES.filter(e => e.status === 'ready').length === 9, '9 ready engines (incl. nscript, krkr)');
+ok(L.ENGINES.filter(e => e.status === 'beta').length === 6, '6 beta engines (unityweb, godotweb, renpyweb, reallive, vnds, siglus)');
+ok(L.ENGINES.filter(e => e.status === 'next').length === 1, '1 next engine (renpy)');
+ok(L.ENGINES.length === 52, '52 engines in catalog');
+ok(L.RUNNABLE.length === 15 && ['nscript','reallive','vnds','krkr','siglus'].every(k => L.RUNNABLE.indexOf(k) !== -1), '15 runnable engines incl. nscript + reallive + vnds + krkr + siglus');
+
+// --- engine adaptation v5: KRKR (Kirikiroid2 WASM) + Siglus (siglus_rs WASM) ---
+ok(L.engineInfo('krkr').status === 'ready' && L.engineInfo('siglus').status === 'beta', 'krkr ready / siglus beta');
+ok(L.entryFor('krkr', ['G/K/big.xp3', 'G/K/data.xp3', 'G/K/bgm.xp3']) === 'G/K/data.xp3', 'krkr entry prefers data.xp3');
+ok(/^G\/K\/[^/]+\.xp3$/.test(L.entryFor('krkr', ['G/K/bgm.xp3', 'G/K/game.xp3']) || ''), 'krkr entry falls back to an xp3 at the shallowest level');
+ok(L.isRunnable('krkr', L.entryFor('krkr', ['G/data.xp3'])) === true, 'krkr runnable with xp3');
+ok(L.entryFor('siglus', ['G/S/Scene.pck', 'G/S/Gameexe.ini']) === 'G/S/Scene.pck', 'siglus entry Scene.pck');
+ok(L.entryFor('siglus', ['G/S/extra/SceneEN.pck', 'G/S/Gameexe.ini']) === 'G/S/extra/SceneEN.pck' || L.entryFor('siglus', ['G/S/extra/SceneEN.pck', 'G/S/Gameexe.ini']) === 'G/S/Gameexe.ini', 'siglus localized SceneEN.pck has entry');
+ok(L.isRunnable('siglus', L.entryFor('siglus', ['G/Scene.pck'])) === true, 'siglus runnable with Scene.pck');
+ok(L.detectEngine(['G/data.xp3', 'G/readme.txt']) === 'krkr', 'krkr still detected via xp3');
+ok(L.wasmRuntimeFor('krkr', []) === 'krkr' && L.wasmRuntimeFor('siglus', []) === 'siglus', 'wasmRuntimeFor krkr + siglus');
+ok(L.engineProfile('krkr').runtime === 'wasm' && L.engineProfile('krkr').isolated === true && L.engineProfile('krkr').heavy === true, 'krkr profile wasm+isolated+heavy');
+ok(L.engineProfile('siglus').runtime === 'wasm' && L.engineProfile('siglus').heavy === true, 'siglus profile wasm+heavy');
+ok(L.isRunnable('rpgmvxace', 'Game.exe') === false && L.isRunnable('rpgmvx', 'Game.exe') === false, 'rpgmvx / rpgmvxace still not runnable');
+
+// --- engine adaptation v4: WASM runtimes (OnscripterYuri / rlvm / VNDS-LOVE / Ponscripter) ---
+ok(L.engineInfo('nscript').status === 'ready' && L.engineInfo('reallive').status === 'beta' && L.engineInfo('vnds').status === 'beta', 'wasm engine catalog statuses');
+ok(L.detectEngine(['G/nscript.dat', 'G/arc.nsa']) === 'nscript', 'nscript via nscript.dat');
+ok(L.detectEngine(['G/0.txt', 'G/arc.sar']) === 'nscript', 'nscript via 0.txt + sar');
+ok(L.detectEngine(['G/pscript.dat', 'G/0.utf']) === 'nscript', 'ponscripter still nscript engine');
+ok(L.detectEngine(['G/Gameexe.ini', 'G/Seen.txt']) === 'reallive', 'reallive via Gameexe.ini + Seen.txt');
+ok(L.detectEngine(['G/Gameexe.ini', 'G/bg.g00']) === 'reallive', 'reallive via Gameexe.ini + g00');
+ok(L.detectEngine(['G/Seen.txt', 'G/index.html']) === 'html5', 'seen.txt alone is not reallive');
+ok(L.detectEngine(['G/info.txt', 'G/script.zip']) === 'vnds', 'vnds via info.txt + script.zip');
+ok(L.detectEngine(['G/info.txt', 'G/script/script.txt']) === 'vnds', 'vnds via info.txt + script dir');
+ok(L.detectEngine(['G/info.txt', 'G/index.html']) === 'html5', 'info.txt alone is not vnds');
+ok(L.detectEngine(['G/Scene.pck']) === 'siglus', 'siglus via Scene.pck (not godot)');
+ok(L.wasmRuntimeFor('nscript', ['G/0.txt']) === 'ons' && L.wasmRuntimeFor('nscript', ['G/pscript.dat']) === 'pons', 'nscript runtime picks ons vs pons');
+ok(L.wasmRuntimeFor('reallive', []) === 'rlvm' && L.wasmRuntimeFor('vnds', []) === 'vnds' && L.wasmRuntimeFor('html5', ['index.html']) === null, 'wasmRuntimeFor mapping');
+ok(L.isRunnable('nscript', L.entryFor('nscript', ['G/0.txt'])) === true, 'nscript runnable with 0.txt');
+ok(L.isRunnable('nscript', L.entryFor('nscript', ['G/readme.md'])) === false, 'nscript not runnable without script');
+ok(L.isRunnable('reallive', L.entryFor('reallive', ['G/Gameexe.ini', 'G/Seen.txt'])) === true, 'reallive runnable');
+ok(L.isRunnable('vnds', L.entryFor('vnds', ['G/info.txt', 'G/script.zip'])) === true, 'vnds runnable');
+ok(L.entryFor('reallive', ['G/KINETICDATA/Gameexe.ini', 'G/KINETICDATA/Seen.txt']) === 'G/KINETICDATA/Gameexe.ini', 'reallive entry in subfolder');
+ok(L.engineProfile('nscript').runtime === 'wasm' && L.engineProfile('reallive').heavy === true && L.engineProfile('vnds').runtime === 'wasm', 'wasm engine profiles');
+ok(L.titleFrom('nscript.zip', ['星灯物语ONS/0.txt']) === '星灯物语ONS', 'nscript title from wrapper dir');
+
+// --- engine adaptation v3: Ren'Py Web export + Monogatari ---
+ok(L.detectEngine(['G/index.html', 'G/renpy.wasm', 'G/game.zip']) === 'renpyweb', 'renpyweb via renpy.wasm + game.zip');
+ok(L.detectEngine(['G/index.html', 'G/renpy.wasm.gz', 'G/renpy.data.gz', 'G/renpy.js']) === 'renpyweb', 'renpyweb via precompressed wasm/data');
+ok(L.detectEngine(['G/index.html', 'G/renpy.js', 'G/renpy-pre.js', 'G/game.zip']) === 'renpyweb', 'renpyweb via renpy.js + game.zip');
+ok(L.isRenPyWebExport(['G/renpy.wasm']) === false, 'renpyweb requires index.html');
+ok(L.detectEngine(['G/js/monogatari.js', 'G/css/monogatari.css', 'G/index.html']) === 'monogatari', 'monogatari via js/monogatari.js');
+ok(L.detectEngine(['G/monogatari.css', 'G/index.html']) === 'monogatari', 'monogatari via css basename');
+ok(L.detectEngine(['G/renpy/game/script.rpy', 'G/game/script.rpyc']) === 'renpy', 'native renpy project still renpy');
+ok(L.detectEngine(['G/index.html', 'G/js/app.js', 'G/style.css']) === 'html5', 'html5 without monogatari markers');
+ok(L.engineInfo('renpyweb').status === 'beta' && L.engineInfo('renpyweb').name.includes('Web'), 'renpyweb catalog beta');
+ok(L.isRunnable('renpyweb', 'G/index.html') === true && L.isRunnable('renpyweb', null) === false, 'renpyweb runnable only with entry');
+ok(L.isRunnable('monogatari', 'G/index.html') === true, 'monogatari runnable');
+ok(L.engineProfile('renpyweb').runtime === 'web' && L.engineProfile('renpyweb').heavy === true, 'renpyweb profile web+heavy');
+ok(L.mimeOf('G/game.zip') === 'application/zip', 'zip mime');
+ok(L.entryFor('renpyweb', ['G/index.html', 'G/renpy.js']) === 'G/index.html', 'renpyweb entry index.html');
+ok(L.titleFrom('renpyweb.zip', ['星灯Web/index.html', '星灯Web/renpy.wasm']) === '星灯Web', 'renpyweb zip title from wrapper folder');
 
 // --- titleFrom: 单顶层目录优先，其余回退压缩包名 ---
 ok(L.titleFrom('flash.zip', ['星灯夜话/readme.txt', '星灯夜话/game.swf']) === '星灯夜话', 'titleFrom single wrapper folder');
@@ -64,7 +119,7 @@ ok(L.titleFrom('', []) === '未命名作品', 'titleFrom empty');
 ok(L.findEntry(['G/tyrano/index.html', 'G/index.html', 'G/sub/index.html']) === 'G/index.html', 'prefers shallow index.html');
 ok(L.findEntry(['G/a/tyrano/index.html', 'G/a/pages/index.html']) === 'G/a/pages/index.html', 'ignores tyrano internal html');
 ok(L.findEntry(['G/readme.txt']) === null, 'no entry');
-ok(L.isRunnable('krkr', 'index.html') === false, 'krkr not runnable');
+ok(L.isRunnable('rpgmvxace', 'index.html') === false, 'rpgmvxace not runnable');
 ok(L.isRunnable('tyrano', 'G/index.html') === true, 'tyrano runnable');
 ok(L.encodePath('星灯 01/a b#.png') === '%E6%98%9F%E7%81%AF%2001/a%20b%23.png', 'encodePath');
 ok(L.isJunkPath('__MACOSX/._a') && L.isJunkPath('G/.DS_Store') && !L.isJunkPath('G/a.txt'), 'junk paths');

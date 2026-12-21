@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// 全屏播放器：Web 系作品走 WKWebView + 本机 HTTP 服务，Flash 作品经内置 Ruffle 运行器页面播放；顶部「游戏库 / 重载」胶囊 2.6 秒自动隐藏。
+/// 全屏播放器：Web 系作品走 WKWebView + 本机 HTTP 服务，Flash 经内置 Ruffle 运行器播放，NScripter / RealLive / VNDS 经内置 WASM 运行器播放；顶部「游戏库 / 重载」胶囊 2.6 秒自动隐藏。
 @MainActor
 struct PlayerView: View {
     let game: Game
@@ -202,6 +202,9 @@ struct PlayerView: View {
             if game.engineKey == "flash" {
                 // Flash：入口页换成打包在 App 内的 Ruffle 运行器，.swf 仍由本地服务从作品目录读取
                 resolved = LocalGameServer.shared.makeFlashURL(gameID: game.id, root: root, entry: entry)
+            } else if let wasmRuntime = Self.wasmRuntime(for: game, root: root) {
+                // NScripter / RealLive / VNDS：入口页换成内置 WASM 运行器，文件清单与作品文件由本地服务提供
+                resolved = LocalGameServer.shared.makeWasmURL(gameID: game.id, root: root, runtime: wasmRuntime, title: game.title)
             } else {
                 resolved = LocalGameServer.shared.makeURL(gameID: game.id, root: root, entry: entry)
             }
@@ -216,6 +219,32 @@ struct PlayerView: View {
             revealChrome()
         } catch {
             errorText = "本地运行环境启动失败：\(error.localizedDescription)"
+        }
+    }
+
+    /// NScripter / RealLive / VNDS 走内置 WASM 运行器，返回 rlvm / ons / pons / vnds；其余引擎返回 nil。
+    private static func wasmRuntime(for game: Game, root: URL) -> String? {
+        switch game.engineKey {
+        case "reallive": return "rlvm"
+        case "vnds": return "vnds"
+        case "krkr": return "krkr"
+        case "siglus": return "siglus"
+        case "nscript":
+            // Ponscripter（UTF-8 脚本）与 ONScripter 同属 nscript：看作品根（或单层子目录）里有没有 pscript.dat / 0.utf 标志
+            let fm = FileManager.default
+            func hasMarker(_ name: String) -> Bool {
+                if fm.fileExists(atPath: root.appendingPathComponent(name).path) { return true }
+                if let items = try? fm.contentsOfDirectory(at: root, includingPropertiesForKeys: [.isDirectoryKey]) {
+                    for dir in items {
+                        guard let vals = try? dir.resourceValues(forKeys: [.isDirectoryKey]), vals.isDirectory == true else { continue }
+                        if fm.fileExists(atPath: dir.appendingPathComponent(name).path) { return true }
+                    }
+                }
+                return false
+            }
+            return (hasMarker("pscript.dat") || hasMarker("0.utf")) ? "pons" : "ons"
+        default:
+            return nil
         }
     }
 
