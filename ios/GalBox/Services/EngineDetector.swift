@@ -22,11 +22,13 @@ enum EngineDetector {
 
         if some("\\.xp3$") { return "krkr" }
         if hasBase("nscript.dat") || hasBase("nscript.___") || hasBase("nscr_sec.dat") || hasBase("onscript.nt2") || hasBase("onscript.nt3")
-            || hasBase("pscript.dat") || hasBase("0.utf") || hasBase("0.txt") || hasBase("00.txt") || some("\\.(nsa|ns2|ns3|sar)$") { return "nscript" }
+            || hasBase("pscript.dat") || hasBase("0.utf") || hasBase("0.txt") || hasBase("00.txt") || some("\\.(nsa|ns2|ns3|sar)$")
+            || isOnsRu(paths: paths) { return "nscript" }
         if isRealLive(paths: paths) { return "reallive" }
         if isVnds(paths: paths) { return "vnds" }
         if some("(^|/)scene[^/]*\\.pck$") { return "siglus" }
-        if some("(^|/)renpy/") || some("(^|/)game/[^/]+\\.(rpyc?|rpymc?)$") || some("\\.rpa$") { return "renpy" }
+        if isLuca(paths: paths) { return "prototype" }
+        if some("(^|/)renpy/") || some("(^|/)game/[^/]+\\.(rpyc?|rpymc?|rpyb?)$") || some("(^|/)game/script_version\\.txt$") || some("\\.rpa$") { return "renpy" }
         if some("(^|/)js/rmmz_[a-z_]+\\.js$") || hasBase("rmmz_core.js") { return "rpgmz" }
         if some("(^|/)js/rpg_[a-z_]+\\.js$") || hasBase("rpg_core.js") { return "rpgmv" }
         if some("\\.rgss3a$") || hasBase("rgss301.dll") || hasBase("rgss300.dll") { return "rpgmvxace" }
@@ -83,10 +85,25 @@ enum EngineDetector {
         return hasScript || (hasPacks && bases.contains("icon.png"))
     }
 
-    /// NScripter 变体：Ponscripter 读 UTF-8 脚本（pscript.dat / 0.utf / *.pscript），其余走 ONScripter。与 `lib.js` 的 nscriptRuntime 一致。
+    /// Umineko Project 发行格式（onscripter-ru 专用）：default.cfg + 编译后的 *.file 剧本 + game.hash。与 `lib.js` 的 isOnsRu 一致。
+    static func isOnsRu(paths: [String]) -> Bool {
+        let lowered = paths.map(lower)
+        let bases = Set(lowered.compactMap { $0.split(separator: "/").last.map(String.init) })
+        return bases.contains("game.hash") && (lowered.contains { $0.hasSuffix(".file") } || bases.contains("default.cfg"))
+    }
+
+    /// LUCA System（Prototype 复刻版）：游戏根下 files/*.PAK（典型 files/SCRIPT.PAK）。与 `lib.js` 的 isLuca 一致。
+    static func isLuca(paths: [String]) -> Bool {
+        let lowered = paths.map(lower)
+        return lowered.contains { $0.range(of: "(^|/)files/[^/]+\\.pak$", options: .regularExpression) != nil }
+            || lowered.contains { $0.split(separator: "/").last.map(String.init) == "script.pak" }
+    }
+
+    /// NScripter 变体：Umineko Project 走 onscripter-ru；Ponscripter 读 UTF-8 脚本（pscript.dat / 0.utf / *.pscript）；其余走 ONScripter。与 `lib.js` 的 nscriptRuntime 一致。
     static func nscriptRuntime(paths: [String]) -> String {
         let lowered = paths.map(lower)
         let bases = Set(lowered.compactMap { $0.split(separator: "/").last.map(String.init) })
+        if isOnsRu(paths: paths) { return "onsru" }
         if bases.contains("pscript.dat") || bases.contains("0.utf")
             || lowered.contains(where: { $0.range(of: "\\.(pscript|utf)$", options: .regularExpression) != nil }) { return "pons" }
         return "ons"
@@ -100,6 +117,8 @@ enum EngineDetector {
         case "vnds": return "vnds"
         case "krkr": return "krkr"
         case "siglus": return "siglus"
+        case "renpy": return "renpy"
+        case "prototype": return "luca"
         default: return nil
         }
     }
@@ -156,7 +175,7 @@ enum EngineDetector {
     /// 按引擎选择入口：Flash 取 .swf，WASM 运行器引擎取标志文件，其余 Web 引擎取最浅的 index.html。
     static func entryFor(engineKey: String, paths: [String]) -> String? {
         if engineKey == "flash" { return findFlashEntry(paths: paths) }
-        if ["reallive", "nscript", "vnds", "krkr", "siglus"].contains(engineKey) {
+        if ["reallive", "nscript", "vnds", "krkr", "siglus", "renpy", "prototype"].contains(engineKey) {
             return findWasmEntry(engineKey: engineKey, paths: paths)
         }
         return findEntry(paths: paths)
@@ -171,9 +190,30 @@ enum EngineDetector {
         case "vnds": want = ["info.txt", "script.zip", "script.txt"]
         case "krkr": want = ["data.xp3", "startup.xp3", "patch.xp3"]
         case "siglus": want = ["scene.pck", "gameexe.dat", "gameexe.ini"]
-        default: return nil
+        default: want = []
         }
         let list = paths.map { $0.replacingOccurrences(of: "\\", with: "/") }
+        if engineKey == "nscript" && isOnsRu(paths: paths) {
+            for name in ["game.hash", "default.cfg"] {
+                for p in list where p.lowercased().split(separator: "/").last.map(String.init) == name { return p }
+            }
+            for p in list where p.lowercased().hasSuffix(".file") { return p }
+            return nil
+        }
+        if engineKey == "renpy" || engineKey == "prototype" {
+            let patterns = engineKey == "renpy"
+                ? ["(^|/)game/[^/]+\\.(rpyc?|rpymc?)$", "(^|/)game/script_version\\.txt$", "\\.rpa$", "(^|/)script_version\\.txt$"]
+                : ["(^|/)files/[^/]+\\.pak$", "(^|/)script\\.pak$", "\\.pak$"]
+            for pattern in patterns {
+                var hit: String?
+                for p in list {
+                    guard p.range(of: pattern, options: .regularExpression) != nil else { continue }
+                    if hit == nil || p.split(separator: "/").count < hit!.split(separator: "/").count { hit = p }
+                }
+                if let hit { return hit }
+            }
+            return nil
+        }
         for name in want {
             var best: String?
             for p in list {

@@ -122,7 +122,7 @@ xcodebuild -project GalBox.xcodeproj -scheme GalBox -configuration Release \
 | `xcodebuild` 报签名错误 | 确认带上了 `CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS=""` |
 | App 图标告警 | `AppIcon-1024.png` 必须是不透明 RGB、无 alpha（生成脚本已保证） |
 | 运行后播放器提示「本地运行环境启动失败」 | 查看 Xcode 控制台；通常是模拟器/真机上 17873–17880 被占，或 `NWListener` 绑定失败，重启 App 再试 |
-| 导入时提示「需要原生内核 / 规划中」 | 预期行为：仅剩未做 Web 导出的原生 Ren'Py 属下一批；Flash 由内置 Ruffle 支持；NScripter / RealLive / VNDS / KRKR / SiglusEngine 走内置 WASM 运行器；其余 36 个引擎暂无可用内核，见 `../docs/renpy-native-port.md` 与 `../vendor/engines/LICENSES.md` |
+| 导入时提示「需要原生内核 / 规划中」 | 预期行为：仅剩 35 个闭源引擎暂无可用内核；Flash 由内置 Ruffle 支持；NScripter（含 Umineko Project）/ RealLive / VNDS / KRKR / SiglusEngine / 原生 Ren'Py / PROTOTYPE（LUCA System）走内置 WASM 运行器，见 `../docs/renpy-native-port.md` 与 `../vendor/engines/LICENSES.md` |
 | Flash 作品黑屏并提示 Ruffle 加载失败 | 确认 App 包内存在 `runner-flash.html`、`runner-flash.js` 与 `vendor/ruffle/ruffle.js`、两个 `.wasm`（`project.yml` 的 resources 已包含）；`LocalGameServer` 的 `/app/` 路由只放行这三类资源 |
 | 真机上 `WKWebView` 白屏 | 真机 Safari 开发者工具检查 `http://127.0.0.1:<port>/...` 是否可访问；`Info.plist` 已带 `NSAppTransportSecurity → NSAllowsLocalNetworking = true`（只放行本地网络，不全局关闭 ATS）；若仍被 ATS 拦截，临时把请求 URL 改用 `http://localhost:<port>` 验证 |
 
@@ -136,10 +136,10 @@ xcodebuild -project GalBox.xcodeproj -scheme GalBox -configuration Release \
 
 - 游戏库首页、继续游玩、2 列书架、详情弹层、两步确认删除、删除时级联清理作品与存档目录
 - ZIP / 文件夹导入：后台解压与复制、进度遮罩、zip slip 防护、垃圾文件过滤、引擎识别与入口选择（含 Flash `.swf` 入口）、`titleFrom` 命名、未接入引擎拦截说明
-- 52 个引擎的支持清单（分组、搜索、徽标、适配要点标签）；15 个可运行（含内置 WASM 内核的 NScripter / RealLive / VNDS / KRKR / SiglusEngine）
-- **NScripter / RealLive / VNDS / KRKR / SiglusEngine 的 WASM 内核**（v0.5–v0.6）：`PlayerView` 路由到 `runner-wasm.html`，`LocalGameServer` 提供 `/<token>/api/<gameId>/files` 文件清单与 `/app/vendor/engines/**` 静态资源；作品文件仍从 `/<token>/g/<gameId>/` 读取
+- 52 个引擎的支持清单（分组、搜索、徽标、适配要点标签）；17 个可运行（含内置 WASM 内核的 NScripter / RealLive / VNDS / KRKR / SiglusEngine / 原生 Ren'Py / PROTOTYPE）
+- **内置 WASM 内核**（v0.5–v0.7）：`PlayerView` 路由到 `runner-wasm.html`，`LocalGameServer` 提供 `/<token>/api/<gameId>/files` 文件清单与 `/app/vendor/engines/**` 静态资源；作品文件仍从 `/<token>/g/<gameId>/` 读取；新增 Ren'Py（官方 Web 运行时 8.5.3/7.8.7 自动选）、LUCA System、Umineko（onscripter-ru）三个内核
 - 播放器：本机 HTTP 服务（COOP/COEP/CORP 跨源隔离 + `/app/` 运行器资源路由）、WKWebView、悬浮胶囊 2.6 秒自动隐藏/点顶部唤回、重载、游玩时长累计与最近游玩排序
-- **Flash（.swf）播放**：`PlayerView` 路由到 `runner-flash.html?swf=…`，由打包的 Ruffle 0.8（WASM）运行；15 个可运行引擎与 Web 版对齐
+- **Flash（.swf）播放**：`PlayerView` 路由到 `runner-flash.html?swf=…`，由打包的 Ruffle 0.8（WASM）运行；17 个可运行引擎与 Web 版对齐
 - **Ren'Py 官方 Web 导出包（`renpyweb`）与 Monogatari 识别**（v0.3）：识别规则、`isRenPyWebExport` 与 `lib.js` 同构，`webRunnableKeys` 加入 `renpyweb`；此类作品直接走 Web 播放器（WKWebView + 本机服务），无需原生内核
 - 内置示例《星灯》打包进 App 并在首次启动复制到作品库；设置里可恢复
 - StoreKit 2 购买/恢复/监听（`FeatureFlags.iapEnabled = false`，上架前创建商品后开启）
@@ -149,7 +149,7 @@ xcodebuild -project GalBox.xcodeproj -scheme GalBox -configuration Release \
 
 - **首次编译与真机回归**（R0 之前先让 CI 把工程编过）
 - **Ren'Py 原生内核**：方案见 `../docs/renpy-native-port.md`；接入点已留（`RenPyHosting` / `NativeEngineRegistry` / `PlayerView.prepare()` / `GameStore.saveDirectory(for:)`）
-- 原生 Ren'Py 内核及其余 36 个闭源引擎；iCloud 同步；本地通知；手柄映射（NScripter / RealLive / VNDS / KRKR / SiglusEngine / Flash 已由内置 WASM 内核覆盖）
+- 其余 35 个闭源引擎；iCloud 同步；本地通知；手柄映射（NScripter / RealLive / VNDS / KRKR / SiglusEngine / 原生 Ren'Py / PROTOTYPE / Flash 已由内置 WASM 内核覆盖）
 - 商店上架材料：App 图标/截图/描述/审核备注、App 备案（中国区）、内购商品配置
 
 ---

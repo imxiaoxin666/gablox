@@ -9,7 +9,7 @@
   var STORE = 'games';
   var DEMO_ID = 'demo-sample';
   var DEMO_ENTRY = 'demo-game/index.html';
-  var APP_VERSION = '0.6.0';
+  var APP_VERSION = '0.7.0';
 
   var state = {
     tab: 'home', page: null, games: [], sw: false, busy: false,
@@ -1112,7 +1112,8 @@
         var batch = entries.slice(i, i + BATCH);
         await Promise.all(batch.map(function (x) {
           var key = new URL(BASE + 'vg/' + id + '/' + L.encodePath(x.path), location.origin).href;
-          return cache.put(key, new Response(x.blob, { headers: { 'Content-Type': L.mimeOf(x.path) } }));
+          // 一并记录 Content-Length：SW 处理 Range 请求时可只流式读取所需字节，不必把整文件读进内存
+          return cache.put(key, new Response(x.blob, { headers: { 'Content-Type': L.mimeOf(x.path), 'Content-Length': String(x.blob.size) } }));
         }));
         done += batch.length;
         batch.forEach(function (x) { doneBytes += (x.size || x.blob.size || 0); });

@@ -41,18 +41,44 @@ ok(L.entryFor('flash', ['G/index.html', 'G/movie.swf']) === 'G/movie.swf', 'entr
 ok(L.entryFor('html5', ['G/index.html', 'G/movie.swf']) === 'G/index.html', 'entryFor web picks html (engine given)');
 ok(L.isRunnable('flash', 'G/movie.swf') === true, 'flash runnable with swf entry');
 ok(L.isRunnable('flash', null) === false, 'flash not runnable without entry');
-ok(L.isRunnable('renpy', 'game/script.rpyc') === false, 'renpy still native-only');
+ok(L.isRunnable('renpy', 'game/script.rpyc') === true, 'renpy now runnable via official web runtime');
 ok(L.engineProfile('flash').runtime === 'ruffle', 'flash profile runtime ruffle');
 ok(L.engineProfile('godotweb').isolated === true && L.engineProfile('unityweb').heavy === true, 'godot/unity profile flags');
-ok(L.engineProfile('renpy').runtime === 'native', 'renpy profile native');
+ok(L.engineProfile('renpy').runtime === 'wasm' && L.engineProfile('renpy').heavy === true, 'renpy profile wasm+heavy');
 ok(L.engineProfile('unknown').runtime === 'none', 'unknown profile none');
 ok(L.mimeOf('G/movie.swf') === 'application/x-shockwave-flash', 'swf mime');
 ok(L.engineInfo('flash').status === 'ready', 'flash catalog status ready');
-ok(L.ENGINES.filter(e => e.status === 'ready').length === 9, '9 ready engines (incl. nscript, krkr)');
-ok(L.ENGINES.filter(e => e.status === 'beta').length === 6, '6 beta engines (unityweb, godotweb, renpyweb, reallive, vnds, siglus)');
-ok(L.ENGINES.filter(e => e.status === 'next').length === 1, '1 next engine (renpy)');
+ok(L.ENGINES.filter(e => e.status === 'ready').length === 10, '10 ready engines (incl. nscript, krkr, renpy)');
+ok(L.ENGINES.filter(e => e.status === 'beta').length === 7, '7 beta engines (unityweb, godotweb, renpyweb, reallive, vnds, siglus, prototype)');
+ok(L.ENGINES.filter(e => e.status === 'next').length === 0, 'no engines left in next tier');
 ok(L.ENGINES.length === 52, '52 engines in catalog');
-ok(L.RUNNABLE.length === 15 && ['nscript','reallive','vnds','krkr','siglus'].every(k => L.RUNNABLE.indexOf(k) !== -1), '15 runnable engines incl. nscript + reallive + vnds + krkr + siglus');
+ok(L.RUNNABLE.length === 17 && ['nscript','reallive','vnds','krkr','siglus','renpy','prototype'].every(k => L.RUNNABLE.indexOf(k) !== -1), '17 runnable engines incl. renpy + prototype');
+
+// --- engine adaptation v6: Ren'Py 原生工程（官方 Web 运行时）+ LUCA System（PROTOTYPE）+ Umineko（onscripter-ru） ---
+ok(L.engineInfo('renpy').status === 'ready' && L.engineInfo('prototype').status === 'beta', 'renpy ready / prototype beta');
+ok(L.detectEngine(['G/game/script.rpyc', 'G/game/archive.rpa']) === 'renpy', 'renpy native project detected');
+ok(L.detectEngine(['G/game/script.rpy', 'G/game/options.rpy']) === 'renpy', 'renpy via game/*.rpy');
+ok(L.detectEngine(['G/game/script_version.txt', 'G/game/script.rpyc']) === 'renpy', 'renpy via script_version.txt');
+ok(L.detectEngine(['G/renpy/__init__.py', 'G/game/script.rpyc']) === 'renpy', 'renpy full engine folder');
+ok(L.entryFor('renpy', ['G/game/script.rpyc', 'G/game/archive.rpa']) === 'G/game/script.rpyc', 'renpy entry game/script.rpyc');
+ok(L.entryFor('renpy', ['G/game/scripts.rpa', 'G/readme.txt']) === 'G/game/scripts.rpa', 'renpy entry falls back to rpa');
+ok(L.isRunnable('renpy', L.entryFor('renpy', ['G/game/script.rpyc'])) === true, 'renpy runnable');
+ok(L.wasmRuntimeFor('renpy', []) === 'renpy', 'wasmRuntimeFor renpy');
+ok(L.detectEngine(['G/index.html', 'G/renpy.wasm', 'G/game.zip']) === 'renpyweb', 'web export still renpyweb (not renpy)');
+ok(L.isRunnable('renpyweb', 'G/index.html') === true, 'renpyweb still runnable');
+ok(L.detectEngine(['G/files/SCRIPT.PAK', 'G/files/OTHER.PAK']) === 'prototype', 'luca via files/SCRIPT.PAK');
+ok(L.detectEngine(['G/SCRIPT.PAK', 'G/OTHER.PAK']) === 'prototype', 'luca via root SCRIPT.PAK');
+ok(L.entryFor('prototype', ['G/files/SCRIPT.PAK', 'G/files/DATA.PAK']) === 'G/files/SCRIPT.PAK', 'prototype entry SCRIPT.PAK');
+ok(L.isRunnable('prototype', L.entryFor('prototype', ['G/files/SCRIPT.PAK'])) === true, 'prototype runnable');
+ok(L.wasmRuntimeFor('prototype', []) === 'luca', 'wasmRuntimeFor prototype -> luca');
+ok(L.engineProfile('prototype').runtime === 'wasm' && L.engineProfile('prototype').heavy === false, 'prototype profile wasm');
+ok(L.detectEngine(['G/default.cfg', 'G/en.file', 'G/game.hash']) === 'nscript', 'umineko detected as nscript');
+ok(L.isOnsRu(['G/default.cfg', 'G/en.file', 'G/game.hash']) === true, 'isOnsRu true');
+ok(L.wasmRuntimeFor('nscript', ['G/default.cfg', 'G/en.file', 'G/game.hash']) === 'onsru', 'umineko -> onsru runtime');
+ok(L.entryFor('nscript', ['G/default.cfg', 'G/en.file', 'G/game.hash']) === 'G/game.hash', 'umineko entry game.hash');
+ok(L.isRunnable('nscript', L.entryFor('nscript', ['G/default.cfg', 'G/en.file', 'G/game.hash'])) === true, 'umineko runnable via nscript');
+ok(L.detectEngine(['G/0.txt', 'G/arc.nsa']) === 'nscript' && L.wasmRuntimeFor('nscript', ['G/0.txt']) === 'ons', 'plain nscript still ons');
+ok(L.engineInfo('prototype').name.includes('LUCA'), 'prototype catalog name mentions LUCA');
 
 // --- engine adaptation v5: KRKR (Kirikiroid2 WASM) + Siglus (siglus_rs WASM) ---
 ok(L.engineInfo('krkr').status === 'ready' && L.engineInfo('siglus').status === 'beta', 'krkr ready / siglus beta');

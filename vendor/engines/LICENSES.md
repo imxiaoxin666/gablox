@@ -12,6 +12,9 @@
 | `vnds/` | VNDS-LOVE（LÖVE / love.js） | https://github.com/ajusa/VNDS-LOVE ，https://github.com/Davidobot/love.js | MIT | `love.js` / `love.wasm` / `game.js` / `game.data` / `jszip.min.js` / `vnds.html` |
 | `kirikiri/` | Kirikiroid2 Web（nojspi 构建） | https://github.com/fenghengzhi/kirikiroid2-web （fork: https://github.com/kitakitaaura/kirikiroid2-web 分支 `noberu`） | Kirikiri 系修改版 BSD / 第三方组件见上游 | `nojspi/index.{html,js,wasm}`、`vlfs.js`、`assets.zip`、`jszip.min.js`、`noberu-glue.js`、`noberu-skin.css`；JSPI 关闭版，适配 iOS 16.4+（需 SIMD 与跨源隔离） |
 | `siglus/` | siglus_rs（Rust → WASM） | https://github.com/xmoezzz/siglus_rs （分支 `noberu` 补丁见 `siglus/README` 所述上游提交） | MPL-2.0 | `pkg/siglus_scene_vm.js`、`pkg/siglus_scene_vm_bg.wasm`、`noberu.html`、`noberu-glue.js` |
+| `renpy/` | Ren'Py 官方 Web 运行时（8.5.3 / 7.8.7） | https://www.renpy.org/ ，https://github.com/renpy/renpy | MIT | 官方 Web 支持包（`renpy.js/.wasm/.data`、`v7/index.*`、`engine-*.zip`），含 noberu 的 `stage.js` 分块按需读取、`noberu-audio.js` 音频回收、`noberu-*.js` 崩溃报告 / 加载页 / 视频 / 文本钩子胶水；`renpy.html` / `renpy7.html` |
+| `luca/` | LUCA System 运行时（noberu 自研 Rust 引擎） | https://github.com/kitakitaaura/noberu-engines （crates `luca-web`） | GPL-3.0 | `pkg/luca_web.js`、`pkg/luca_web_bg.wasm`、`luca.js`、`luca.css`、`noberu.html`；按需读取 .PAK 区段 |
+| `onsru/` | onscripter-ru（Umineko Project 的 ONScripter 分支） | https://github.com/umineko-project/onscripter-ru | GPL-2.0 | `onscripter-ru.js`、`onscripter-ru.wasm`、`onscripter-ru.html`；pthreads + WasmFS 按需切片读取（需跨源隔离），跑 default.cfg + `*.file` + game.hash 的 Umineko Project 发行
 | `rlvm/assets/fallback.ttf`、`ons/assets/fallback.ttf` | Kosugi 字体 | https://opentype.jp/kosugi.htm | SIL OFL 1.1 | 作品目录没有 `default.ttf` / `msgothic.ttc` 时使用，见同目录 `fallback-font-NOTICE.txt` |
 | `assets/runtime.js`、`assets/text-hooks.js` | 页面胶水 | https://github.com/kitakitaaura/noberu | GPL-3.0 | 来自 noberu 仓库（该仓库整体 GPL-3.0），只负责音量策略与文本钩子 |
 

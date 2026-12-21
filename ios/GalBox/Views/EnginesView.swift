@@ -39,7 +39,7 @@ struct EnginesView: View {
                 }
 
                 Section {
-                    Text("共 \(EngineCatalog.engines.count) 个引擎 · 当前可运行 \(EngineCatalog.webRunnableKeys.count) 个（Web 运行时、内置 Ruffle、Ren'Py Web 导出，以及 NScripter / RealLive / VNDS / KRKR / SiglusEngine 的 WASM 内核）。原生 Ren'Py 工程的移植方案与宿主接口已就绪（docs/renpy-native-port.md）。")
+                    Text("共 \(EngineCatalog.engines.count) 个引擎 · 当前可运行 \(EngineCatalog.webRunnableKeys.count) 个（Web 运行时、内置 Ruffle、Ren'Py Web 导出，以及 NScripter / RealLive / VNDS / KRKR / SiglusEngine / 原生 Ren'Py / LUCA System 的 WASM 内核）。其余 35 个引擎暂无可用浏览器内核。")
                         .font(.caption)
                         .foregroundStyle(.secondary)
                 }

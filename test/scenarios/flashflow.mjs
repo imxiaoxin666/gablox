@@ -37,6 +37,6 @@ export default async function (api) {
   await api.sleep(1500);
   await api.shot('v2-09-flash-player');
   console.log('flash player:', await api.eval(`(() => { try { const f = document.querySelector('#gameFrame'); const d = f.contentDocument; const err = d && d.querySelector('#flashError'); return JSON.stringify({ src: f.src.slice(0, 110), ruffle: !!(d && d.querySelector('ruffle-player')), errHidden: err ? err.classList.contains('hidden') : null, errText: d && d.querySelector('#flashErrorText')?.textContent, loadingHidden: document.querySelector('#loading').classList.contains('hide'), isolated: window.crossOriginIsolated, frameIsolated: f.contentWindow.crossOriginIsolated, bar: document.querySelector('#barName')?.textContent, chip: document.querySelector('#loadChip')?.textContent }); } catch (e) { return 'ERR ' + e.message; } })()`));
-  console.log('cached ruffle:', await api.eval(`(async () => { const c = await caches.open('galbox-shell-v3'); const ks = await c.keys(); return ks.map(k => k.url.replace(location.origin, '')).filter(u => u.includes('ruffle')).join(', '); })()`));
+  console.log('cached ruffle:', await api.eval(`(async () => { const c = await caches.open('galbox-shell-v4'); const ks = await c.keys(); return ks.map(k => k.url.replace(location.origin, '')).filter(u => u.includes('ruffle')).join(', '); })()`));
   console.log('logs:', (await api.collectLogs()).filter(x => !x.includes('deprecated')).join(' | ') || 'none');
 }

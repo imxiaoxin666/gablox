@@ -2,18 +2,18 @@
 import { spawn } from 'child_process';
 import fs from 'fs';
 import path from 'path';
+import os from 'os';
 
 const CHROME = 'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const PORT = 9333;
 const ROOT = path.resolve(process.cwd(), '..');
 const SHOTS = path.join(ROOT, 'shots');
-const PROFILE = path.join(SHOTS, 'chrome-profile');
+const PROFILE = path.join(os.tmpdir(), 'galbox-chrome-' + process.pid + '-' + Date.now());
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function withChrome(fn) {
   fs.mkdirSync(SHOTS, { recursive: true });
-  fs.rmSync(PROFILE, { recursive: true, force: true });
   const proc = spawn(CHROME, [
     '--headless=new', '--disable-gpu', '--no-first-run', '--no-default-browser-check',
     '--autoplay-policy=no-user-gesture-required',

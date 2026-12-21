@@ -1,4 +1,4 @@
-# GALBOX · 视觉小说口袋盒（v0.6 · 引擎适配 v5：内置 KRKR（Kirikiroid2）与 SiglusEngine（siglus_rs）WASM 内核，可运行 15 / 52）
+# GALBOX · 视觉小说口袋盒（v0.7 · 引擎适配 v6：原生 Ren'Py 官方 Web 运行时 + LUCA System + Umineko（onscripter-ru），可运行 17 / 52 + 内存优化）
 
 给 iPhone / iPad 用的 Galgame 启动器与播放器，两条线并行：
 
@@ -17,7 +17,7 @@
 - 展示柜（库）：搜索（作品名或引擎）、状态标签（全部 / 收藏 / 未开始 / 在玩 / 已通关 / 搁置）、筛选与排序底部弹层（最近游玩 / 导入时间 / 名称 / 体积 + 只看引擎）、按引擎分组的实体书架（三列 + 书脊光带）、批量选择（全选 / 移除所选）
 - 活动：本周 / 30 天 / 本月 / 今年 / 全部分段；周期有效游玩大字 + 环比、封面拼贴、四统计块（作品数 / 活动天数 / 连续游玩 / 会话数）；SVG 时长趋势折线面积图；近 16 周故事足迹热力图；引擎偏好占比条
 - 设置：主题切换（星夜紫 / 极光青 / 暮色橙，`localStorage` 持久化）、存储与数据、清空记录、外观与背景、导入、关于、开源许可（含 Ruffle 双许可）、隐私等分组行
-- 引擎与运行时：可运行 15 / 52 汇总进度条、状态筛选（全部 / 可运行 / 预览 / 原生内核 / 规划）、搜索、每个引擎的「适配要点」标签与详情弹层（含 Ren'Py 移植方案与 Web 导出说明）
+- 引擎与运行时：可运行 17 / 52 汇总进度条、状态筛选（全部 / 可运行 / 预览 / 原生内核 / 规划）、搜索、每个引擎的「适配要点」标签与详情弹层（含 Ren'Py 移植方案与 Web 导出说明）
 - 作品详情底部弹层：渐变横幅、收藏、元信息网格、状态切换、启动、两步确认移除
 
 **导入（ZIP 或文件夹）**
@@ -34,7 +34,8 @@
 - Service Worker 拦截 `/vg/**` 并按需返回：MIME 推断（含 `swf`）、中文/空格路径、`Range` 206 分段、目录默认 `index.html`、404 文本
 - 所有同源响应统一加 `COOP: same-origin` / `COEP: require-corp` / `CORP: same-origin`，实现跨源隔离（`crossOriginIsolated === true`），支撑 Ruffle WASM、Ren'Py Web、Godot/Unity
 - 虚拟文件系统优化：无 `Range` 的普通请求直接把缓存响应的 body 流式透传，不再整文件读入内存（Unity / Godot / Ren'Py 等大体积资源更省内存、首字节更快）；`Range` 206 / HEAD 逻辑保留；MIME 表补 `zip`/`mjs`/`swf`
-- 应用壳离线缓存升级为 `galbox-shell-v3`（静态资源网络优先 + 缓存兜底），激活时自动清理旧 shell 缓存；内置 WASM 引擎文件（`vendor/engines/**`）按需首次联网加载后同样进入 shell 缓存
+- 应用壳离线缓存升级为 `galbox-shell-v4`（静态资源网络优先 + 缓存兜底），激活时自动清理旧 shell 缓存；内置 WASM 引擎文件（`vendor/engines/**`）按需首次联网加载后同样进入 shell 缓存
+- 虚拟文件系统内存优化：Range 请求（音频/视频拖动、引擎按需读大文件）改为**流式切片**——只搬运所需字节并立即取消读取，不再把整文件读进内存；旧版本作品缓存（无 Content-Length）自动回退到整块读取，大文件区间读取峰值内存 ≈ 一个读取分片
 
 **播放器（`play.html` / `play.js`）**
 - 全屏 iframe 承载游戏；右侧边缘常驻半透明悬浮把手（点一下打开菜单，双击重新载入作品；也可点屏幕顶部区域唤出，可在 其他 → 操控设置 关闭）
@@ -55,17 +56,20 @@
 - `RufflePlayer.config`：`publicPath`、`autoplay: auto`、`unmuteOverlay: hidden`、`letterbox: on`、`scale: showAll`、`allowScriptAccess: false`、`openUrlMode: confirm`、`logLevel: 'error'`（压掉大量刷屏日志）、`maxExecutionDuration: 30`（重脚本单帧最多执行 30 秒）等
 - 加载失败时显示可读原因与「重新载入」按钮；首次启动联网加载 WASM，之后由 Service Worker 缓存（已验证缓存键含 `ruffle.js` 与两个 `.wasm`）
 
-**内置 WASM 引擎（`runner-wasm.html` / `runner-wasm.js` / `vendor/engines/`，v0.5–v0.6）**
-- 五个新增可运行引擎，内核均为第三方开源工程的 WebAssembly 构建（整包放在 `vendor/engines/`，来源与许可见 `vendor/engines/LICENSES.md`）：
+**内置 WASM 引擎（`runner-wasm.html` / `runner-wasm.js` / `vendor/engines/`，v0.5–v0.7）**
+- 八个新增可运行引擎，内核均为第三方开源工程的 WebAssembly 构建（整包放在 `vendor/engines/`，来源与许可见 `vendor/engines/LICENSES.md`）：
   - **NScripter → OnscripterYuri 0.7.7（GPL-2.0，WASM）**：支持 `nscript.dat` / `0.txt` / `.nsa`，脚本编码在 GBK / Shift-JIS 间自动识别；作品含 `pscript.dat` / `0.utf` 时自动改用 Ponscripter 内核（`ons/`、`pons/`）
   - **RealLive → rlvm（GPL-3.0，WASM）**：`Gameexe.ini` + `Seen.txt` 的 RealLive 作品（Kanon / Air / Clannad / Little Busters / Planetarian 等）；`rlvm/`
   - **VNDS → VNDS-LOVE（LÖVE / love.js，MIT，WASM）**：`info.txt` + `script.zip` 的 VNDS 移植作品；`vnds/`
   - **KRKR → Kirikiroid2（WASM，nojspi 构建，约 30 MB）**：`data.xp3` / `startup.xp3` / `patch.xp3` 等 `.xp3` 作品；VLFS 按需读取归档、多线程（需跨源隔离）、重实现了约 30 个商业作品常用的插件 DLL；`kirikiri/`
   - **SiglusEngine → siglus_rs（Rust → WASM，MPL-2.0，约 16 MB）**：`Scene*.pck` + `Gameexe` 的 Siglus 作品（Little Busters! / Rewrite+ / Summer Pockets / Steam CLANNAD 等）；`siglus/`
+  - **Ren'Py（原生工程）→ 官方 Web 运行时 8.5.3 / 7.8.7（WASM，MIT，约 20 MB）**：直接运行原生 Ren'Py 作品目录（`game/*.rpyc`、`.rpa`，兼容 6.99–8.x），按 `script_version.txt` / `renpy/__init__.py` / bytecode 缓存自动选 8.x 或 7.x 运行时；`stage.js` 对 ≥512 KB 的 `.rpa` 走 1 MB 块 LRU 缓存按需读取、音频 / 纹理做内存回收、`?scale=1` 按 1x 像素渲染（iPhone 上省 4–9 倍显存）；`renpy/`
+  - **PROTOTYPE → LUCA System 运行时（Rust → WASM，GPL-3.0，约 0.4 MB）**：`files/SCRIPT.PAK` 的 LUCA 作品（Little Busters! English Edition 等），按需读取 .PAK 区段、无多线程；`luca/`
+  - **Umineko Project → onscripter-ru（GPL-2.0，约 7 MB，pthreads）**：`default.cfg` + `*.file` + `game.hash`，WasmFS 按需切片读取（12 GB 作品只读用到的部分）、OffscreenCanvas 独立线程渲染、`--ramlimit` 限缓存；`onsru/`
 - `runner-wasm.js` 负责：从 Cache Storage 列举作品文件（`/vg/<id>/`）→ 去掉压缩包/文件夹的单层顶层目录 → 生成真实 `File` 对象（带 `webkitRelativePath`）交给运行器页面 → 等待引擎上报 `running` 后通知 `play.js` 关闭加载遮罩
 - 每个引擎在独立同源 iframe 中运行（`vendor/engines/<name>/xxx.html`），消息经 `source` 字段区分；跨源隔离（COOP/COEP）同样生效
 - 原生壳模式：`iOS` 本地服务没有 Cache Storage，`runner-wasm.js` 以 `native=1&base=…&files=…&title=…` 走 `/<token>/api/<gameId>/files`（JSON 文件清单）+ `/<token>/g/<gameId>/…`，与 Web 版共用同一套运行器
-- 首次启动需联网加载对应内核（每引擎一次：rlvm/ons/vnds 约 5–7 MB，siglus 约 16 MB，krkr 约 30 MB），之后由 Service Worker 缓存离线可用；作品文件在启动时整批读成 Blob，超大作品（数 GB）会占用较多内存，KRKR 走 VLFS 按需切片（Blob 不整读入内存）
+- 首次启动需联网加载对应内核（每引擎一次：rlvm/ons/vnds/luca 约 0.4–7 MB，onsru 约 7 MB，siglus 约 16 MB，renpy 约 20 MB，krkr 约 30 MB），之后由 Service Worker 缓存离线可用；KRKR 走 VLFS、Umineko 走 WasmFS、Ren'Py 走 1 MB 块 LRU、LUCA 走 .PAK 区段——大作品均按需读取，不必整读入内存
 - KRKR 运行器来自社区 Kirikiroid2 Web 构建（`nojspi` 变体：不依赖 Safari 27 才有的 JSPI，iOS 16.4+ 可用），需要 `crossOriginIsolated === true`（SW / 原生壳已统一提供 COOP+COEP）
 
 **内置示例作品《星灯 · 夏夜的小小停电》（`demo-game/`）**
@@ -78,10 +82,10 @@
 
 | 档位 | 引擎 | 说明 |
 |---|---|---|
-| 已可运行 · 稳定（9 个，`ready`） | HTML5、TyranoScript、WebGAL、Monogatari、RPG Maker MV、RPG Maker MZ、**Adobe Flash**（Ruffle 0.8）、**NScripter**（OnscripterYuri / Ponscripter）、**KRKR**（Kirikiroid2） | Web 系整目录或 ZIP 导入即跑（MV 需为 Web 导出 `www/`）；Flash 播放 `.swf`，AS1/AS2 兼容良好、AS3 部分支持；NScripter 由内置 ONSCripter WASM 运行 `nscript.dat` / `0.txt` / `.nsa`，GBK 与 Shift-JIS 自动识别；KRKR 由内置 Kirikiroid2 WASM 运行 `.xp3` 作品（VLFS 按需读取、多线程 + 跨源隔离、常用插件 DLL 重实现） |
-| 预览 · 可运行但兼容性看作品（6 个，`beta`，同在 `RUNNABLE`） | Unity（WebGL 导出）、Godot（Web 导出）、Ren'Py（Web 导出）、**RealLive**（rlvm）、**VNDS**（VNDS-LOVE）、**SiglusEngine**（siglus_rs） | 均已有可跑的内核并进 `RUNNABLE`：Unity/Godot/Ren'Py Web 为官方或 WASM 导出包；RealLive 由 rlvm WASM 运行 `Gameexe.ini + Seen.txt` 的完整作品；VNDS 由 LÖVE WASM 运行 `info.txt + script.zip`，进入后点封面开始（方向键 + 确定）；SiglusEngine 由 siglus_rs WASM 运行 `Scene*.pck` + `Gameexe` 的完整作品 |
-| 下一批 · 原生内核（1 个，`next`） | **Ren'Py**（原生工程，优先，MIT，官方支持 iOS） | 需要 Xcode 工程 + 开源引擎源码移植。**Ren'Py 移植方案与宿主接口已就绪**（`docs/renpy-native-port.md`、`ios/GalBox/Engines/`），运行时待 macOS 构建链接；已做 Web 导出的 Ren'Py 作品走 `renpyweb` |
-| 规划 / 暂缓（36 个） | AVG32、UK2、PROTOTYPE、QLIE、EntisGLS、SoftPAL、YU-RIS、Leaf、N2System、CatSystem2、Artemis、ai6win、SystemNNN、PyMO、Pixel Game Maker MV、Unity 原生包、AISWIN、MAGES.、WILL / AdvHD、HSP3、Ikura GDL、Majiro、Diesel、ShiinaRio、Musica、CMVS / CVNS、FVP、Godot 原生包、BGI / Ethornell、RScript、RPG Maker VX / VX Ace、AliceSystem3/3.5/4 | 均为 Windows 原生/闭源引擎：没有公开规范与现成的开源 WASM 重实现，逐个逆向重写成本极高，暂未接入（保留识别与适配配置；后续候选：RPG Maker VX / VX Ace 的 mkxp-z Web 内核、AliceSoft System 3/3.5/4 的 xsystem 系列 Web 内核） |
+| 已可运行 · 稳定（10 个，`ready`） | HTML5、TyranoScript、WebGAL、Monogatari、RPG Maker MV、RPG Maker MZ、**Adobe Flash**（Ruffle 0.8）、**NScripter**（OnscripterYuri / Ponscripter / onscripter-ru）、**KRKR**（Kirikiroid2）、**Ren'Py（原生工程）** | Web 系整目录或 ZIP 导入即跑（MV 需为 Web 导出 `www/`）；Flash 播放 `.swf`；NScripter 由内置 ONSCripter WASM 运行 `nscript.dat` / `0.txt` / `.nsa`（GBK 与 Shift-JIS 自动识别），Umineko Project 自动改走 onscripter-ru 内核；KRKR 由内置 Kirikiroid2 WASM 运行 `.xp3`（VLFS 按需读取、多线程 + 跨源隔离、常用插件 DLL 重实现）；Ren'Py 原生工程由官方 Web 运行时直接运行 |
+| 预览 · 可运行但兼容性看作品（7 个，`beta`，同在 `RUNNABLE`） | Unity（WebGL 导出）、Godot（Web 导出）、Ren'Py（Web 导出）、**RealLive**（rlvm）、**VNDS**（VNDS-LOVE）、**SiglusEngine**（siglus_rs）、**PROTOTYPE（LUCA System）** | 均已有可跑的内核并进 `RUNNABLE`：Unity/Godot/Ren'Py Web 为官方或 WASM 导出包；RealLive 由 rlvm WASM 运行 `Gameexe.ini + Seen.txt` 的完整作品；VNDS 由 LÖVE WASM 运行 `info.txt + script.zip`；SiglusEngine 由 siglus_rs WASM 运行 `Scene*.pck` + `Gameexe`；PROTOTYPE 由 LUCA System 运行时读取 `files/SCRIPT.PAK` |
+| 下一批 · 原生内核（0 个） | （无） | 原生 Ren'Py 工程已由官方 Web 运行时覆盖（`renpy`），KRKR / NScripter / RealLive / VNDS / Siglus / PROTOTYPE 均由内置 WASM 内核覆盖；`next` 档已清空 |
+| 规划 / 暂缓（35 个） | AVG32、UK2、QLIE、EntisGLS、SoftPAL、YU-RIS、Leaf、N2System、CatSystem2、Artemis、ai6win、SystemNNN、PyMO、Pixel Game Maker MV、Unity 原生包、AISWIN、MAGES.、WILL / AdvHD、HSP3、Ikura GDL、Majiro、Diesel、ShiinaRio、Musica、CMVS / CVNS、FVP、Godot 原生包、BGI / Ethornell、RScript、RPG Maker VX / VX Ace、AliceSystem3/3.5/4 | 均为 Windows 原生/闭源引擎：没有公开规范与现成的开源 WASM 重实现，逐个逆向重写成本极高，暂未接入（保留识别与适配配置；后续候选：RPG Maker VX / VX Ace 的 mkxp-z Web 内核、AliceSoft System 3/3.5/4 的 xsystem 系列 Web 内核） |
 
 ## 3. 本地运行与部署
 
@@ -103,7 +107,7 @@ python -m http.server 8787
 
 ```bash
 cd galbox
-node test/test.mjs                 # 113 项单测：引擎识别（含 WASM 运行器五引擎、Ren'Py Web 导出、Monogatari、Siglus）/ 入口选择 / 适配配置 / 标题派生 / 路径编码 / ZIP 解压 / 错误分支
+node test/test.mjs                 # 137 项单测：引擎识别（含 WASM 运行器八引擎、Ren'Py Web 导出、Monogatari、Siglus、LUCA、Umineko）/ 入口选择 / 适配配置 / 标题派生 / 路径编码 / ZIP 解压 / 错误分支
 python test/make_fixtures.py       # 先生成 test/tmp 下的全部夹具 ZIP / SWF（端到端场景需要；仓库不追踪这些生成物）
 # 先启动 8787 端口的本地服务器，再跑浏览器端到端（需要本机 Chrome，生成截图到 ../shots/）
 node test/cdp.mjs tour             # 首页轮播 / 展示柜 / 详情弹层 / 活动 / 设置 / 引擎与运行时
@@ -112,7 +116,9 @@ node test/cdp.mjs importflow       # 导入 ZIP → SW 虚拟文件系统运行 
 node test/cdp.mjs flashflow        # 导入 Flash 作品 → Ruffle 0.8 初始化并加载 .swf → 缓存 ruffle.js 与 WASM
 node test/cdp.mjs activity         # 注入 45 天游玩数据 → 首页多作品轮播 / 活动图表 / 搜索排序 / 主题切换 / 引擎筛选
 node test/cdp.mjs ruffle           # 单独探测 runner-flash.html 是否成功初始化 Ruffle
-node test/cdp.mjs engines2         # 引擎适配 v3：导入 Ren'Py Web 导出包与 Monogatari 作品 → 识别 / 书架分组 / 运行断言 → 引擎页 15 / 52
+node test/cdp.mjs engines2         # 引擎适配 v3：导入 Ren'Py Web 导出包与 Monogatari 作品 → 识别 / 书架分组 / 运行断言 → 引擎页 17 / 52
+node test/cdp.mjs renpyflow        # 引擎适配 v6：Ren'Py 原生工程（自动选 7/8 运行时）启动 + LUCA / Umineko 识别与错误链路
+node test/cdp.mjs memflow          # 内存优化回归：Range 流式切片（206/416/后缀/开放区间/HEAD/旧缓存回退/40 MB 大文件分片）
 node test/cdp.mjs wasmflow         # 引擎适配 v4/v5：导入 NScripter / VNDS / KRKR / Siglus / RealLive 夹具 → 启动内置 WASM 内核 → 状态与缓存断言
 node test/cdp.mjs overlay          # 悬浮菜单 v0.4：主面板 8 宫格 / 存档·自动控制协议 / 性能 HUD / 其他页 4 项设置 / 攻略保存 / 错误报告 / 截图说明 / 历史对话与后退 / 退出回库 / 非协议引擎降级提示
 node test/cdp.mjs live            # 线上 HTTPS 托管版冒烟：分享码门禁 → SW 接管 → 跨源隔离 → 导入星灯夜话 → Ruffle 播放（注意：线上链接目前仍是 v0.2）
@@ -121,9 +127,11 @@ node test/cdp.mjs live            # 线上 HTTPS 托管版冒烟：分享码门�
 关键断言（均已实测通过，控制台无异常）：
 - `importflow`：导入 `tyrano-full.zip`（标题取内层目录「星灯物语」）后，播放器内 `#v` 文本为 `JS_OK:HELLO_VFS`，`isolated: true`、`frameIsolated: true`，删除后作品缓存键清零
 - `flashflow`：导入 `flash.zip`（标题「星灯夜话」）→ 详情页出现「Ruffle 0.8 WASM」标签 → 启动后 `ruffle: true`、错误层隐藏、iframe 跨源隔离为 `true`，日志出现 `Ruffle WASM module has been initialized` 与 SWF 加载记录，shell 缓存包含 `ruffle.js` 与两个 `.wasm`
-- `activity`：本月 `8.4 小时`（3 部 / 6 天 / 6 天 / 33 条，环比 `↘ -59.0%`）、搜索 `flash` 命中「星灯夜话」、按状态筛出「星灯物语」、批量选择「已选 3 部」、主题切到极光青（`data-theme="cyan"`）、原生内核筛选列出 Ren'Py
+- `activity`：本月 `8.4 小时`（3 部 / 6 天 / 6 天 / 33 条，环比 `↘ -59.0%`）、搜索 `flash` 命中「星灯夜话」、按状态筛出「星灯物语」、批量选择「已选 3 部」、主题切到极光青（`data-theme="cyan"`）、原生内核筛选已空（`next` 档清空）
 - `overlay`（v0.4）：主面板 8 个按钮顺序为「存档 / 读档 / 后退 / 快进 / 历史对话 / 自动播放 / 鼠标 / 菜单」，右上角「攻略 / 截图 / 收起菜单」，第二行「错误报告｜性能 HUD」，底部「其他 / 退出」；存档后示例作品 localStorage 出现存档记录；自动播放切换后 `.tile[data-act=auto]` 进入激活态；HUD 开启后显示 `60 FPS` 与计时；其他页 4 行齐全，切 16:9 后 `#frameWrap` 变为 `ratio-169`、亮度 115% 时滤镜为 `brightness(1.15)`、翻译/外置开关后列表显示「已开启」；攻略保存到 `galbox.guide.v1.<作品id>`；错误报告含版本 / 作品 / 引擎 / 环境；历史对话打开后自动收起面板并列出 2 条记录，后退回到上一句；退出后落到 `/index.html#library` 的「库」标签；在未接入协议的 Monogatari 作品里点存档会提示「『Monogatari』暂未接入『存档』快捷控制，请在作品内操作」，控制台无报错
 - `engines2`（v0.3）：`renpyweb.zip` 被识别为「Ren'Py（Web 导出）」、按引擎分组上架；启动后 iframe 内 `game.zip` 以 `application/zip` 读取、`renpy.wasm` 可 fetch 且 `WebAssembly.validate` 通过，加载提示显示耗时说明，`isolated` / `frameIsolated` 均为 `true`；`monogatari.zip` 被识别为 Monogatari，样式与脚本生效（`MONOGATARI_OK`，文字 `rgb(255, 200, 80)`）；引擎页汇总 `15 / 52`（可运行 9 · 预览 6 · 原生内核 1 · 规划 36），预览筛选含 Unity / Godot / Ren'Py Web / RealLive / SiglusEngine / VNDS
+- `renpyflow`（v0.7）：`renpy.zip`（`game/script.rpy` + `options.rpy` + `script_version.txt`）被识别为「Ren'Py」，按 `script_version.txt` 选 Ren'Py 7 运行时，`?scale=1` 渲染、启动后画面出现（canvas 390×844）、`frameIsolated: true`，缓存命中 `renpy7.html / stage.js / v7/index.wasm / engine-7.8.7.zip`；`luca.zip` 识别为「PROTOTYPE（LUCA System）」并加载 LUCA 内核（假 PAK 报 `malformed PAK header`）；`umineko.zip` 识别为 NScripter 并路由到 `onscripter-ru` 内核（假 `.file` 报 `Corrupt game data`，错误文案不再被「作品已退出」覆盖）
+- `memflow`（v0.7）：Range 单段 / 后缀 / 开放区间均 206、越界 416、HEAD 带长度空 body、旧缓存（无 Content-Length）回退、40 MB 大文件中段 4 字节流式切片仅 14 ms——全部通过
 - `wasmflow`（v0.5–v0.6）：`nscript.zip` → 识别为 NScripter，详情页显示「NScripter（ONScripter）· 内置 WASM 引擎」，启动后日志出现 `ONScripter Yuri 0.7.7`、`Display: 640 x 480`、`Audio: 48000 Hz`，`#loading` 隐藏、`frameIsolated: true`，shell 缓存命中 `ons.html / onsyuri.js / onsyuri.wasm / fallback.ttf`；`vnds.zip` → 识别为 VNDS，日志出现 `Booting Love()...`、`Installing VNDS ...`、`Finished installing`，就绪后画面显示 VNDS-LOVE 书架条目（点按进入）；`krkr-xp3.zip`（`data.xp3` 为最小合法 XP3，含 `startup.tjs`）→ 识别为 KRKR，启动后 `rtSrc = vendor/engines/kirikiri/nojspi/index.html`，`#loading` 隐藏、canvas 780×1688、`frameIsolated: true`，shell 缓存命中 `kirikiri/nojspi/index.{html,js,wasm}、vlfs.js、assets.zip、noberu-glue.js`；`siglus.zip`（假 `Scene.pck`）→ 识别为 SiglusEngine，`rtSrc = vendor/engines/siglus/noberu.html`，引擎上报 `running (980×551)` 并关闭加载遮罩，随后因假数据解析失败抛 wasm 异常（预期，仅验证「识别 → 启动 → 内核 running」）；`reallive.zip`（仅有最简 `Gameexe.ini` + `Seen.txt`，不是完整作品）→ 识别为 RealLive 并加载 rlvm，但 rlvm 报 `Unknown Gameexe key 'REGNAME'` 并停止响应——rlvm 需要完整 RealLive 作品目录，此夹具仅验证「识别 → 启动 → 引擎加载」链路
 
 ## 5. 目录结构
@@ -135,8 +143,8 @@ galbox/                              # ← 若用 GitHub Actions 构建原生壳
 ├─ runner-flash.html / runner-flash.js # Flash 运行器：用内置 Ruffle 播放虚拟文件系统里的 .swf
 ├─ runner-wasm.html / runner-wasm.js # WASM 引擎运行器：NScripter / RealLive / VNDS（Web 缓存模式 + 原生壳清单模式）
 ├─ vendor/ruffle/                    # Ruffle 0.8.0（ruffle.js + 两个 .wasm + 许可证 + README，约 29 MB）
-├─ vendor/engines/                   # 内置 WASM 引擎内核：rlvm/、ons/、pons/、vnds/、kirikiri/、siglus/、assets/、LICENSES.md（约 69 MB）
-├─ sw.js                             # M1 Service Worker：虚拟文件系统、跨源隔离响应头、离线壳 v3
+├─ vendor/engines/                   # 内置 WASM 引擎内核：rlvm/、ons/、pons/、vnds/、kirikiri/、siglus/、renpy/、luca/、onsru/、assets/、LICENSES.md（约 136 MB）
+├─ sw.js                             # M1 Service Worker：虚拟文件系统、跨源隔离响应头、离线壳 v4、Range 流式切片
 ├─ lib.js                            # 引擎目录 / 适配配置、识别、入口选择、ZIP 解压、MIME（浏览器与 Node 共用）
 ├─ manifest.webmanifest / icons/     # PWA 清单与图标（180/192/512，脚本生成）
 ├─ demo-game/                        # 内置原创示例《星灯》（原生壳也引用它）
@@ -153,7 +161,7 @@ galbox/                              # ← 若用 GitHub Actions 构建原生壳
 1. **硬门槛**：Apple Developer Program（$99 / 年）+ 一台 Mac（或 GitHub Actions 的 macOS runner / 云 Mac）。
    - 过渡方案：GitHub Actions 用 `xcodebuild` 产出未签名 IPA → Windows 上用 Sideloadly + 自己的免费 Apple ID 签名安装自测（7 天重签）。
 2. **原生壳**：✅ 代码已交付（`ios/`，见 §8）：SwiftUI 原生库/详情/设置 + `WKWebView` 播放器 + 只监听 127.0.0.1 的本机 HTTP 服务（替代 Service Worker）+ Files 导入与后台解压 + StoreKit 2 内购（代码就绪、入口默认隐藏）。**尚待首次在 macOS / CI 上编译与真机验证**；本地通知、iCloud 同步未做。
-3. **引擎包**：Web 系引擎继续随包或按需下载（注意 4.7 / App Store 对下载内容的规则）；原生内核（Ren'Py / KRKR）做成 xcframework 或独立 target（NScripter 已通过内置 WASM 内核运行），按批次上。已做 Web 导出的 Ren'Py 作品可直接走 Web 运行时（`renpyweb`），不必等原生内核。
+3. **引擎包**：Web 系引擎继续随包或按需下载（注意 4.7 / App Store 对下载内容的规则）；原生 Ren'Py 已由官方 Web 运行时覆盖，无需再移植原生内核。已做 Web 导出的 Ren'Py 作品走 `renpyweb`，原生工程走 `renpy`。
 4. **审核合规**（对标 NekoBox / Galplay / PC喵 的写法）：
    - 类别选「工具」而非「游戏」，不带游戏商店/下载目录；
    - 只带自研示例或开源示例，描述明确「不提供、不分发游戏内容，仅运行用户合法拥有的作品」；
@@ -163,7 +171,7 @@ galbox/                              # ← 若用 GitHub Actions 构建原生壳
 ## 7. 已知限制
 
 - M1 运行 Web 系引擎、Flash（Ruffle）、Ren'Py 官方 Web 导出包，以及内置 WASM 内核的 NScripter / RealLive / VNDS；KRKR、未做 Web 导出的 Ren'Py 工程、Siglus 及以下均为「识别但不导入」
-- Ren'Py Web 导出：只支持 Ren'Py 8.x 官方 Web（WASM）构建（`index.html` + `renpy.*.wasm/.data` + `game.zip`）；旧版 Ren'Py 7 `renpyweb` 构建与未打包 Web 的原生工程仍需原生内核；Web 导出不支持多线程、联网与视频以外的很多特性，见 Ren'Py 官方文档
+- Ren'Py：原生工程走官方 Web 运行时（`renpy`，8.5.3 / 7.8.7 自动选），Web 导出包走 `renpyweb`；Live2D 不支持，视频受浏览器能力限制；`.rpa` 大文件按需读取，仍要求整部作品能装进浏览器内存（但已按块 LRU 显著降低峰值）
 - Flash 兼容性取决于 Ruffle：AS1/AS2 与常见视觉小说玩法（AVM1、帧脚本、简单按钮）良好，AS3 / AVM2 与部分加密或依赖特定 Flash Player 私有行为的作品可能画面缺失、脚本报错；`.swf` 需随包提供，不加载外部二进制插件
 - 首次播放 Flash 作品需要联网下载 Ruffle WASM（约 15 MB，已随仓库内置；Service Worker 缓存后离线可用）；Ruffle 通过 `publicPath` 从同源 `vendor/ruffle/` 加载，部署时必须连同该目录一起上传
 - ZIP 不支持分卷、加密、ZIP64（>4GB）；iOS 网页存储有配额，数 GB 作品可能写入失败
@@ -184,6 +192,7 @@ galbox/                              # ← 若用 GitHub Actions 构建原生壳
 - 架构：SwiftUI 原生界面（游戏库 / 详情 / 设置 / 引擎清单 51 项）+ WKWebView 只负责运行 Web 系作品；作品文件存 `Library/Application Support/GalBox/Games/<id>/`，每部作品独立存档目录 `Saves/<id>/`；`Documents/Inbox/` 在「文件」App 里可见，方便从电脑拖入 ZIP。
 - 为什么不用内嵌 PWA：Service Worker 在 WKWebView 的自定义协议下不可用；原生壳改为只监听 `127.0.0.1` 的本机 HTTP 服务（固定候选端口 17873–17880，Range 206 支持），给 Web 作品一个真实的 `http://` origin，`localStorage` 存档 / `fetch` / WASM 均按标准语义工作。
 - 播放器悬浮菜单 v0.4 目前只在 Web 播放器（`play.*`）实现；原生壳 `PlayerView` 仍是旧版顶部悬浮胶囊，后续再把同一套菜单与协议桥接到 SwiftUI（通过 `WKWebView.evaluateJavaScript` 注入 `postMessage`）。
+- 引擎适配 v6（v0.7 与 Web 版同步）：`EngineCatalog` 中 `renpy` → ready、`prototype` → beta（`next` 清空、规划 35），`webRunnableKeys` 加入 `renpy` / `prototype`（共 17 个可运行）；`EngineDetector` 新增 `isOnsRu` / `isLuca`、`nscriptRuntime` 返回 `onsru`、`findWasmEntry` 支持 Ren'Py / LUCA 入口、`wasmRuntimeFor` 增 `renpy` / `luca`；`PlayerView` 路由到 `runner-wasm.html`；`vendor/engines/{renpy,luca,onsru}` 随 `vendor/` 打包；`project.yml` 0.7.0 / 7。
 - 引擎适配 v5（v0.6 与 Web 版同步）：`EngineCatalog` 中 `krkr` → ready、`siglus` → beta（预览 6、原生 1、规划 36），`webRunnableKeys` 加入 `krkr` / `siglus`（共 15 个可运行）；`EngineDetector` 的 `findWasmEntry` 增加 `.xp3` / `Scene*.pck` 入口选择，`wasmRuntimeFor` 增加 `krkr` / `siglus`；`PlayerView` 对两者路由到 `runner-wasm.html`；`vendor/engines/**` 已随 `vendor/` 打包；`project.yml` 0.6.0 / 6。v0.6 起上传包（`git archive`）通过 `.gitattributes` 的 `export-ignore` 排除 `test/`，网页上传文件数保持 ≤ 100（仓库本身仍保留测试）。
 - 引擎适配 v4（v0.5 与 Web 版同步）：`EngineCatalog.engines` 状态同步（`nscript` ready、`reallive` / `vnds` beta，预览 5、原生 2、规划 37）、`webRunnableKeys` 加入 `nscript` / `reallive` / `vnds`（共 13 个可运行）；`EngineDetector` 同步新识别规则（NScripter 扩展标记、RealLive、VNDS、Siglus）与 `findWasmEntry` / `nscriptRuntime` / `wasmRuntimeFor`；`LocalGameServer` 增加 `/<token>/api/<gameId>/files` 文件清单与 `makeWasmURL`，`/app/` 路由放行 `runner-wasm.*` 与 `vendor/engines/**`；`PlayerView` 对三个引擎路由到 `runner-wasm.html`；`project.yml` 打包运行器与 `vendor/`（版本 0.5.0 / 5）。
 - 引擎适配 v3（v0.3 与 Web 版同步）：`EngineCatalog.engines` 增至 52 项、`webRunnableKeys` 加入 `renpyweb`（共 10 个可运行）；`EngineDetector` 新增 `isRenPyWebExport` 与 Monogatari 识别、MIME 补 `zip`；`SettingsView` 引擎说明与 `EnginesView` 计数/标签同步。

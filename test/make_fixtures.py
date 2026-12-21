@@ -170,6 +170,41 @@ def main():
     ])
     print("rgss3a.zip:", (base / "rgss3a.zip").stat().st_size, "bytes")
 
+    # --- Ren'Py 原生工程最小夹具（Ren'Py 7 语法：game/script.rpy + options.rpy + script_version.txt） ---
+    renpy_script = """label start:
+    $ renpy.block_rollback()
+    "GALBOX RENPY OK"
+    return
+"""
+    renpy_options = """init -2 python:
+    config.name = "StarLight"
+    config.version = "0.1"
+    config.has_sound = False
+    config.has_music = False
+    config.has_voice = False
+"""
+    write_zip(base / "renpy.zip", [
+        ("星灯物语RenPy/game/script_version.txt", b"(7, 6, 1)\n"),
+        ("星灯物语RenPy/game/script.rpy", renpy_script.encode("utf-8")),
+        ("星灯物语RenPy/game/options.rpy", renpy_options.encode("utf-8")),
+    ])
+    print("renpy.zip:", (base / "renpy.zip").stat().st_size, "bytes")
+
+    # --- LUCA System（PROTOTYPE）夹具：假 files/SCRIPT.PAK（只验证识别 → 启动 → 内核报错链路） ---
+    write_zip(base / "luca.zip", [
+        ("星灯物语Luca/files/SCRIPT.PAK", b"GALBOX-LUCA-FIXTURE" + b"\x00" * 64),
+        ("星灯物语Luca/files/DATA.PAK", b"GALBOX-LUCA-DATA" + b"\x00" * 32),
+    ])
+    print("luca.zip:", (base / "luca.zip").stat().st_size, "bytes")
+
+    # --- Umineko Project（onscripter-ru）夹具：default.cfg + en.file + game.hash ---
+    write_zip(base / "umineko.zip", [
+        ("星灯物语Umineko/default.cfg", b"[Game]\ngame-script = en.file\n"),
+        ("星灯物语Umineko/en.file", b"GALBOX-UMINEKO-FIXTURE" + b"\x00" * 32),
+        ("星灯物语Umineko/game.hash", b"GALBOX-UMINEKO-HASH"),
+    ])
+    print("umineko.zip:", (base / "umineko.zip").stat().st_size, "bytes")
+
 
 if __name__ == "__main__":
     main()

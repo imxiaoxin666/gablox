@@ -9,7 +9,7 @@
 
 var BASE = new URL('./', self.location.href).pathname; // e.g. "/" or "/galbox/"
 var CACHE = 'galbox-files-v1';    // imported games: keep name so existing libraries survive updates
-var SHELL = 'galbox-shell-v3';
+var SHELL = 'galbox-shell-v4';
 var VG_PREFIX = BASE + 'vg/';
 var SHELL_FILES = [
   'index.html', 'app.css', 'app.js', 'lib.js', 'manifest.webmanifest',
@@ -109,6 +109,64 @@ function guessType(path) {
   return map[ext] || 'application/octet-stream';
 }
 
+/* 解析 Range 头（单段）：返回 {start, end} 或 {invalid:true} */
+function parseRange(header, total) {
+  var m = /bytes=(\d*)-(\d*)/.exec(header);
+  if (!m) return null;
+  var start, end;
+  if (m[1] === '' && m[2] !== '') {
+    var suffix = parseInt(m[2], 10);
+    if (!isFinite(suffix)) return { invalid: true };
+    start = Math.max(0, total - suffix);
+    end = total - 1;
+  } else {
+    start = m[1] === '' ? 0 : parseInt(m[1], 10);
+    end = m[2] === '' ? total - 1 : Math.min(parseInt(m[2], 10), total - 1);
+  }
+  if (isNaN(start) || isNaN(end) || start > end || start >= total) return { invalid: true };
+  return { start: start, end: end };
+}
+
+/* 只从缓存响应的流里取出 [start, start+length) 这一段，读完立刻取消读取。
+   以前 Range 请求要 await res.blob() 把整文件读进内存再 slice：拖音频/视频进度条、引擎分段读大文件时内存翻倍；
+   现在只搬运需要的字节，峰值内存 ≈ 一个读取分片（通常 64 KB 级）。 */
+function sliceBody(res, start, length) {
+  if (!res.body) return null;
+  var reader = res.body.getReader();
+  var offset = 0, remaining = length;
+  return new ReadableStream({
+    pull: async function (controller) {
+      try {
+        // 一次 pull 里循环读取：跳过 start 之前的分片，直到攒够本次要输出的数据（或读完）
+        while (remaining > 0) {
+          var r = await reader.read();
+          if (r.done) break;
+          var chunk = r.value;
+          var chunkStart = offset;
+          offset += chunk.byteLength;
+          if (offset <= start) continue;                 // 还在起点之前：丢弃
+          var from = Math.max(0, start - chunkStart);
+          var take = Math.min(chunk.byteLength - from, remaining);
+          if (take > 0) {
+            controller.enqueue(chunk.subarray(from, from + take));
+            remaining -= take;
+            if (remaining <= 0) {
+              reader.cancel().catch(function () {});
+              break;
+            }
+            // 只输出一个分片就返回，让消费者按自己的节奏拉取；下一轮 pull 继续
+            return;
+          }
+        }
+        controller.close();
+      } catch (e) {
+        controller.error(e);
+      }
+    },
+    cancel: function (reason) { reader.cancel(reason).catch(function () {}); }
+  });
+}
+
 async function serveVirtual(req, url) {
   var cache = await caches.open(CACHE);
   var key = url.origin + url.pathname;
@@ -127,15 +185,17 @@ async function serveVirtual(req, url) {
   var storedType = res.headers.get('Content-Type') || '';
   var type = storedType && storedType !== 'application/octet-stream' ? storedType : guessType(url.pathname);
   var range = req.headers.get('range');
+  var lenHeader = res.headers.get('Content-Length');
+  var total = lenHeader ? parseInt(lenHeader, 10) : NaN;
+  if (!isFinite(total) || total < 0) total = NaN;
 
   if (!range) {
     // 没有 Range 的普通请求：直接把缓存响应的 body 流式透传，不再 await res.blob() 整文件读进内存
-    // （Unity / Godot 等大体积作品的静态资源与音视频可显著省内存、缩短首字节时间）
     if (req.method === 'HEAD') {
-      var headBlob = await res.blob();
+      if (!isFinite(total)) { try { total = (await res.blob()).size; } catch (e) { total = 0; } }
       return isolated(new Response(null, {
         status: 200,
-        headers: { 'Content-Type': type, 'Content-Length': String(headBlob.size), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }
+        headers: { 'Content-Type': type, 'Content-Length': String(total), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' }
       }));
     }
     return isolated(new Response(res.body, {
@@ -144,47 +204,56 @@ async function serveVirtual(req, url) {
     }));
   }
 
-  var blob = await res.blob();
-  var total = blob.size;
-
-  if (range) {
-    var m = /bytes=(\d*)-(\d*)/.exec(range);
-    if (m) {
-      var start, end;
-      if (m[1] === '' && m[2] !== '') {
-        var suffix = parseInt(m[2], 10);
-        start = Math.max(0, total - suffix);
-        end = total - 1;
-      } else {
-        start = m[1] === '' ? 0 : parseInt(m[1], 10);
-        end = m[2] === '' ? total - 1 : Math.min(parseInt(m[2], 10), total - 1);
-      }
-      if (isNaN(start) || isNaN(end) || start > end || start >= total) {
-        return new Response(null, {
-          status: 416,
-          headers: { 'Content-Range': 'bytes */' + total, 'Accept-Ranges': 'bytes' }
-        });
-      }
-      var slice = blob.slice(start, end + 1, type);
-      return isolated(new Response(req.method === 'HEAD' ? null : slice, {
-        status: 206,
-        statusText: 'Partial Content',
-        headers: {
-          'Content-Type': type,
-          'Content-Length': String(end - start + 1),
-          'Content-Range': 'bytes ' + start + '-' + end + '/' + total,
-          'Accept-Ranges': 'bytes',
-          'Cache-Control': 'no-store'
-        }
-      }));
+  // 旧版本导入的作品缓存没有 Content-Length：退回整块读取（只影响升级前导入的作品）
+  if (!isFinite(total)) {
+    var blob = await res.blob();
+    total = blob.size;
+    var pr0 = parseRange(range, total);
+    if (!pr0 || pr0.invalid) {
+      return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + total, 'Accept-Ranges': 'bytes' } });
     }
+    var slice = blob.slice(pr0.start, pr0.end + 1, type);
+    return isolated(new Response(req.method === 'HEAD' ? null : slice, {
+      status: 206,
+      statusText: 'Partial Content',
+      headers: {
+        'Content-Type': type,
+        'Content-Length': String(pr0.end - pr0.start + 1),
+        'Content-Range': 'bytes ' + pr0.start + '-' + pr0.end + '/' + total,
+        'Accept-Ranges': 'bytes',
+        'Cache-Control': 'no-store'
+      }
+    }));
   }
 
-  return isolated(new Response(req.method === 'HEAD' ? null : blob, {
-    status: 200,
+  var pr = parseRange(range, total);
+  if (pr && pr.invalid) {
+    return new Response(null, { status: 416, headers: { 'Content-Range': 'bytes */' + total, 'Accept-Ranges': 'bytes' } });
+  }
+  if (!pr) {
+    // 无法解析的 Range：按整文件流式返回
+    if (req.method === 'HEAD') {
+      return isolated(new Response(null, { status: 200, headers: { 'Content-Type': type, 'Content-Length': String(total), 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' } }));
+    }
+    return isolated(new Response(res.body, { status: 200, headers: { 'Content-Type': type, 'Accept-Ranges': 'bytes', 'Cache-Control': 'no-store' } }));
+  }
+
+  var length = pr.end - pr.start + 1;
+  var body = null;
+  if (req.method !== 'HEAD') {
+    body = sliceBody(res, pr.start, length);
+    // 极少数环境缓存响应没有可读流：退回 Blob 切片
+    if (!body) {
+      body = (await res.blob()).slice(pr.start, pr.end + 1, type);
+    }
+  }
+  return isolated(new Response(body, {
+    status: 206,
+    statusText: 'Partial Content',
     headers: {
       'Content-Type': type,
-      'Content-Length': String(total),
+      'Content-Length': String(length),
+      'Content-Range': 'bytes ' + pr.start + '-' + pr.end + '/' + total,
       'Accept-Ranges': 'bytes',
       'Cache-Control': 'no-store'
     }

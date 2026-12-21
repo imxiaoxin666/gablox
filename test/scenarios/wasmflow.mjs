@@ -88,7 +88,7 @@ export default async function (api) {
   const ns = await launch('星灯物语ONS', 'v5-01-nscript', 30);
   console.log('nscript sheet:', ns.sheet);
   console.log('nscript final:', JSON.stringify(ns.last));
-  console.log('engines cached:', await api.eval(`(async () => { const c = await caches.open('galbox-shell-v3'); const ks = await c.keys(); return ks.map(k => k.url.replace(location.origin, '')).filter(u => u.includes('/engines/')).join(', '); })()`));
+  console.log('engines cached:', await api.eval(`(async () => { const c = await caches.open('galbox-shell-v4'); const ks = await c.keys(); return ks.map(k => k.url.replace(location.origin, '')).filter(u => u.includes('/engines/')).join(', '); })()`));
 
   /* 2) VNDS → VNDS-LOVE */
   await gotoLibrary();
@@ -101,7 +101,7 @@ export default async function (api) {
   const kk = await launch('星灯物语KRKR', 'v5-04-krkr', 45);
   console.log('krkr sheet:', kk.sheet);
   console.log('krkr final:', JSON.stringify(kk.last));
-  console.log('krkr cached:', await api.eval(`(async () => { const c = await caches.open('galbox-shell-v3'); const ks = await c.keys(); return ks.map(k => k.url.replace(location.origin, '')).filter(u => u.includes('/engines/kirikiri/')).join(', '); })()`));
+  console.log('krkr cached:', await api.eval(`(async () => { const c = await caches.open('galbox-shell-v4'); const ks = await c.keys(); return ks.map(k => k.url.replace(location.origin, '')).filter(u => u.includes('/engines/kirikiri/')).join(', '); })()`));
 
   /* 4) Siglus → siglus_rs（假 Scene.pck：只验证 识别 → 启动 → 内核 running，随后解析失败属预期） */
   await gotoLibrary();

@@ -229,8 +229,10 @@ struct PlayerView: View {
         case "vnds": return "vnds"
         case "krkr": return "krkr"
         case "siglus": return "siglus"
+        case "renpy": return "renpy"
+        case "prototype": return "luca"
         case "nscript":
-            // Ponscripter（UTF-8 脚本）与 ONScripter 同属 nscript：看作品根（或单层子目录）里有没有 pscript.dat / 0.utf 标志
+            // Umineko Project（game.hash + *.file）走 onscripter-ru；Ponscripter（pscript.dat / 0.utf）走 pons；其余 ONScripter
             let fm = FileManager.default
             func hasMarker(_ name: String) -> Bool {
                 if fm.fileExists(atPath: root.appendingPathComponent(name).path) { return true }
@@ -242,6 +244,7 @@ struct PlayerView: View {
                 }
                 return false
             }
+            if hasMarker("game.hash") { return "onsru" }
             return (hasMarker("pscript.dat") || hasMarker("0.utf")) ? "pons" : "ons"
         default:
             return nil

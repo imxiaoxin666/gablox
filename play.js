@@ -608,7 +608,7 @@
     if (d.type === 'galbox-flash-ready' || d.type === 'galbox-wasm-ready') { onReady(); }
     else if (d.type === 'galbox-flash-error') { fail(d.message || 'Flash 作品启动失败'); }
     else if (d.type === 'galbox-wasm-error') { fail(d.message || '作品启动失败'); }
-    else if (d.type === 'galbox-wasm-status') { if (d.text && !loaded) loadSub.textContent = d.text; }
+    else if (d.type === 'galbox-wasm-status') { if (d.text && !loaded && !loading.classList.contains('error')) loadSub.textContent = d.text; }
     else if (d.type === 'galbox-control-ack') {
       var w = ackWaiters[d.token];
       if (w && w.act === d.action) { delete ackWaiters[d.token]; w.done(d); }
@@ -631,7 +631,9 @@
     nscript: 'NScripter 作品由内置 ONScripter（WASM）运行：首次启动要联网加载约 5 MB 引擎，脚本编码（GBK / Shift-JIS）会自动识别；存档保存在浏览器里。',
     vnds: 'VNDS 作品由内置 VNDS-LOVE（LÖVE WASM）运行：触屏用方向键 + 确定选择，首次启动要联网加载约 5 MB 引擎。',
     krkr: 'KRKR 作品由内置 Kirikiroid2（WebAssembly）运行：首次启动要联网加载约 30 MB 内核；需完整的 .xp3 作品（data.xp3 等），商业化插件有重实现但不是 100% 兼容。',
-    siglus: 'SiglusEngine 作品由内置 siglus_rs（WASM）运行：首次启动要联网加载约 16 MB 内核；需要完整的 Scene*.pck + Gameexe 作品目录，兼容性仍在完善。'
+    siglus: 'SiglusEngine 作品由内置 siglus_rs（WASM）运行：首次启动要联网加载约 16 MB 内核；需要完整的 Scene*.pck + Gameexe 作品目录，兼容性仍在完善。',
+    renpy: 'Ren\'Py 作品由官方 Web 运行时（WASM）直接运行：首次启动要联网加载约 20 MB 内核；已做按需分块读取与音频 / 纹理内存回收，iPhone 上也能长时间游玩；Live2D 与部分视频特性不支持。',
+    prototype: 'LUCA System 作品由内置 LUCA 运行时（WASM）运行：按需读取 .PAK 区段，内存占用低；需要含 files/SCRIPT.PAK 的完整作品目录。',
   };
 
   /* ---------- boot ---------- */
@@ -664,8 +666,8 @@
           x.sessionsByDay[k] = (x.sessionsByDay[k] || 0) + 1;
         });
 
-        var wasmRun = (g.engine === 'nscript' || g.engine === 'reallive' || g.engine === 'vnds' || g.engine === 'krkr' || g.engine === 'siglus')
-          ? (g.wasm || L.wasmRuntimeFor(g.engine, [g.entry || ''])) : null;
+        // 旧版本导入的作品没有 g.wasm 字段：按引擎（及入口文件特征）现算一次
+        var wasmRun = g.wasm || L.wasmRuntimeFor(g.engine, [g.entry || '']);
         if (g.engine === 'flash') {
           isFlash = true;
           loadSub.textContent = '正在准备 Flash 运行器（Ruffle）';
